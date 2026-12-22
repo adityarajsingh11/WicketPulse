@@ -1,0 +1,21 @@
+{
+  "name": "wicketpulse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WicketPulse — AI-powered real-time cricket match centre (Phase 1 Foundation)",
+  "type": "module",
+  "scripts": {
+    "dev:client": "npm --prefix client run dev",
+    "dev:server": "npm --prefix server run dev",
+    "dev": "concurrently --kill-others --names \"SERVER,CLIENT\" --prefix-colors \"green,cyan\" \"npm run dev:server\" \"npm run dev:client\"",
+    "test": "npm --prefix server run test",
+    "build": "npm --prefix client run build",
+    "health": "node -e \"fetch('http://localhost:5000/api/health').then(async (r) => { console.log(r.status, await r.text()); process.exit(r.ok ? 0 : 1); }).catch((e) => { console.error(e.message); process.exit(1); });\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
