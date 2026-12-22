@@ -1,0 +1,5 @@
+[SERVER] Starting WicketPulse API (development)...
+[SERVER] Listening on http://localhost:5052
+[SERVER] Health endpoint: http://localhost:5052/api/health
+[SERVER] Allowed CORS origins: http://localhost:5173
+[0mGET /api/health [32m200[0m 1.680 ms - 15[0m

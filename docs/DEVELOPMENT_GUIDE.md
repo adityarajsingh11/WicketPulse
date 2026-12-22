@@ -7,10 +7,10 @@
 node -v
 npm -v
 
-# 2. Install root, backend, and frontend dependencies
+# 2. Install root, backend, and frontend dependencies (run inside each subfolder)
 npm install
-npm --prefix server install
-npm --prefix client install
+cd server; npm install; cd ..
+cd client; npm install; cd ..
 
 # 3. Create local .env files from examples
 Copy-Item server\.env.example server\.env
@@ -30,10 +30,13 @@ npm run dev:client
 # Check backend health endpoint (returns { "status": "ok" })
 npm run health
 
+# Run strict TypeScript typecheck (server, tests, client, vite config)
+npm run typecheck
+
 # Run backend Vitest + Supertest suite
 npm test
 
-# Build frontend production bundle (client/dist)
+# Build backend (server/dist) and frontend (client/dist)
 npm run build
 ```
 

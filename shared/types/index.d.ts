@@ -1,0 +1,221 @@
+/**
+ * WicketPulse — Shared TypeScript domain & API contract definitions.
+ * Pure declaration file (zero runtime emission; safe across client and server builds).
+ */
+
+/* -------------------- Auth & Users -------------------- */
+
+export type UserRole = 'fan' | 'admin';
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  createdAt?: string;
+}
+
+export interface AuthCredentials {
+  email: string;
+  password: string;
+}
+
+export interface SignupInput extends AuthCredentials {
+  name: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: User;
+}
+
+/* -------------------- Matches & Teams -------------------- */
+
+export type MatchFormat = 'T5' | 'T20' | 'ODI' | 'CUSTOM';
+
+export type MatchStatus = 'UPCOMING' | 'LIVE' | 'INNINGS_BREAK' | 'COMPLETED';
+
+export interface TeamPlayer {
+  id: string;
+  name: string;
+  role?: 'BATTER' | 'BOWLER' | 'ALL_ROUNDER' | 'WICKET_KEEPER';
+}
+
+export interface Team {
+  code: string;
+  name: string;
+  color?: string;
+  players: TeamPlayer[];
+}
+
+export interface InningsSummary {
+  number: 1 | 2;
+  battingCode: string;
+  bowlingCode: string;
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  overs: string;
+  target?: number;
+}
+
+export interface Match {
+  id: string;
+  title: string;
+  format: MatchFormat;
+  oversLimit: number;
+  status: MatchStatus;
+  cycle: number;
+  teams: [Team, Team];
+  currentInnings: 1 | 2;
+  innings: InningsSummary[];
+  seq: number;
+  resultText?: string | null;
+}
+
+/* -------------------- Balls & Commentary -------------------- */
+
+export type ExtraType = 'NONE' | 'WIDE' | 'NO_BALL' | 'BYE' | 'LEG_BYE';
+
+export type CommentarySource = 'gemini' | 'groq' | 'fallback';
+
+export type CommentaryStatus = 'pending' | 'ready';
+
+export interface WicketInfo {
+  kind: 'BOWLED' | 'CAUGHT' | 'LBW' | 'RUN_OUT' | 'STUMPED' | 'HIT_WICKET';
+  dismissedPlayer: string;
+  fielder?: string | null;
+}
+
+export interface ScoreSnapshot {
+  runs: number;
+  wickets: number;
+  overs: string;
+  legalBalls: number;
+}
+
+export interface BallEvent {
+  type: 'ball';
+  matchId: string;
+  seq: number;
+  cycle: number;
+  innings: 1 | 2;
+  /** 1-based over number (e.g., 1..5 for demo match) */
+  over: number;
+  ballInOver: number;
+  isLegalDelivery: boolean;
+  runsBat: number;
+  runsExtra: number;
+  extraType: ExtraType;
+  runsTotal: number;
+  wicket: WicketInfo | null;
+  score: ScoreSnapshot;
+  batter: string;
+  bowler: string;
+  commentary: string | null;
+  commentaryStatus: CommentaryStatus;
+  commentarySource: CommentarySource | null;
+  isAiGenerated: boolean;
+  ts: string;
+}
+
+/** Mandatory top-level response for GET /api/matches/:id/balls?since=<seq> */
+export interface BallsResponse {
+  balls: BallEvent[];
+}
+
+/* -------------------- Predictions & Leaderboard -------------------- */
+
+export type PredictionBucket = '0-5' | '6-10' | '11+';
+
+export type PredictionOutcome = 'PENDING' | 'EXACT' | 'ADJACENT' | 'MISS';
+
+export interface PredictionRequest {
+  innings: 1 | 2;
+  /** 1-based over number */
+  over: number;
+  bucket: PredictionBucket;
+}
+
+export interface Prediction {
+  id: string;
+  matchId: string;
+  cycle: number;
+  innings: 1 | 2;
+  over: number;
+  userId: string;
+  bucket: PredictionBucket;
+  actualRuns?: number | null;
+  actualBucket?: PredictionBucket | null;
+  pointsAwarded?: 0 | 3 | 10 | null;
+  outcome: PredictionOutcome;
+  createdAt: string;
+  settledAt?: string | null;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  userName: string;
+  points: number;
+  exactCount: number;
+  adjacentCount: number;
+  totalPredictions: number;
+}
+
+/* -------------------- Chat & Ask the Match -------------------- */
+
+/** Mandatory request body for POST /api/matches/:id/chat */
+export interface ChatRequest {
+  text: string;
+}
+
+export interface AskRequest {
+  question: string;
+}
+
+/** Mandatory public response for POST /api/matches/:id/ask */
+export interface AskResponse {
+  answer: string;
+}
+
+/* -------------------- API Health & Errors -------------------- */
+
+/** Mandatory exact response for GET /api/health */
+export interface HealthResponse {
+  status: 'ok';
+}
+
+export interface DatabaseStatus {
+  configured: boolean;
+  connected: boolean;
+  state: 'unconfigured' | 'disconnected' | 'connected' | 'connecting' | 'disconnecting' | 'unknown';
+  error: string | null;
+}
+
+export interface IntegrationStatuses {
+  jwt: 'configured' | 'not_configured';
+  redis: 'configured_pending_phase_4' | 'not_configured';
+  gemini: 'configured_pending_phase_6' | 'not_configured';
+  groq: 'configured_pending_phase_6' | 'not_configured';
+}
+
+export interface ReadinessResponse {
+  status: 'ready' | 'not_ready';
+  environment: 'development' | 'test' | 'production';
+  uptimeSeconds: number;
+  database: DatabaseStatus;
+  integrations: IntegrationStatuses;
+}
+
+export interface ApiErrorResponse {
+  error: string;
+  code: string;
+  details?: unknown;
+}
+
+export interface NormalizedApiError {
+  status: number;
+  code: string;
+  message: string;
+}

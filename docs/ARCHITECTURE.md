@@ -21,15 +21,20 @@ Express + Node.js HTTP Server (Render)
 ## Phase 1 Foundation
 
 ### Frontend (`client/`)
-- **Entry & Routing:** `main.jsx` mounts `App.jsx` with `react-router-dom` (`MainLayout`, `HomePage`, `SystemStatusPage`, `NotFoundPage`).
-- **API Client:** `src/services/apiClient.js` centralizes Axios configuration using `VITE_API_URL` and normalizes network/HTTP errors.
+- **Entry & Routing:** `main.tsx` mounts `App.tsx` with `react-router-dom` (`MainLayout`, `HomePage`, `SystemStatusPage`, `NotFoundPage`).
+- **API Client:** `src/services/apiClient.ts` centralizes Axios configuration using `VITE_API_URL` and normalizes network/HTTP errors using shared `@shared/types` interfaces.
 - **UI Foundation:** Dark-first sports-tech theme with lime/emerald accents, reusable `LoadingState`, `ErrorState`, and `EmptyState` components, and minimal Framer Motion entrance transitions.
 
 ### Backend (`server/`)
-- **Separation of Concerns:** `app.js` exports a pure Express app factory (`createApp(env)`) for testability with Supertest; `server.js` owns HTTP server startup, MongoDB connection initialization, and graceful shutdown (`SIGINT`/`SIGTERM`).
-- **Environment Validation:** `src/config/env.js` validates variables with Zod, validates `CLIENT_URL` origins, verifies MongoDB URI scheme, and treats placeholder values as unconfigured instead of silently faking connectivity.
+- **Separation of Concerns:** `app.ts` exports a pure Express app factory (`createApp(env)`) for testability with Supertest; `server.ts` owns HTTP server startup, MongoDB connection initialization, and graceful shutdown (`SIGINT`/`SIGTERM`). Compiled to `dist/` via `tsc` (`NodeNext` ESM) and run in dev via `tsx watch src/server.ts`.
+- **Environment Validation:** `src/config/env.ts` validates variables with Zod, validates `CLIENT_URL` origins, verifies MongoDB URI scheme, and treats placeholder values as unconfigured instead of silently faking connectivity.
 - **Security & Observability:** Helmet security headers, strict `CLIENT_URL` CORS allowlist, configurable JSON body limit (`JSON_BODY_LIMIT`), `x-powered-by` disabled, Morgan request logging (muted during `NODE_ENV=test`), 404 handler, and centralized error handler that hides stack traces and internal messages in production.
-- **MongoDB Connection:** `src/config/database.js` exposes `connectDatabase`, `disconnectDatabase`, and `getDatabaseStatus`. `/api/health/ready` honestly reports `503` / `not_ready` whenever `mongoose.connection.readyState !== 1`.
+- **MongoDB Connection:** `src/config/database.ts` exposes `connectDatabase`, `disconnectDatabase`, and `getDatabaseStatus`. `/api/health/ready` honestly reports `503` / `not_ready` whenever `mongoose.connection.readyState !== 1`.
+
+### Shared Types (`shared/types/index.d.ts`)
+- Pure TypeScript declaration module shared via `@shared/types` path alias in both `client/` and `server/`. Zero runtime emission, so `server/dist` and `client/dist` have no runtime dependency on `shared/`.
+- Defines reusable contracts for `User`, `UserRole` (`"fan" | "admin"`), `Match`, `Team`, `BallEvent`, `Prediction`, `LeaderboardEntry`, `ChatRequest`, `AskResponse`, `HealthResponse`, `ReadinessResponse`, and `ApiErrorResponse`.
+- *Deployment note for Render:* Build from the repository root (`cd server && npm run build`) so `../shared/types/index.d.ts` is visible at compile time.
 
 ## Planned Future Integrations (Not Implemented in Phase 1)
 

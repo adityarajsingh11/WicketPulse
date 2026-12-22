@@ -1,17 +1,18 @@
 # WicketPulse — Implementation Status
 
 > Last updated: 2026-12-22
-> Overall state: **Phase 1 Completed — Ready for Review (Waiting for Approval to Start Phase 2)**
+> Overall state: **Phase 1 Completed & Migrated to Strict TypeScript — Waiting for Approval to Start Phase 2**
 
 ## Locked Stack & Decisions
-- Frontend: React 18, Vite 6, JavaScript (ESM), Tailwind CSS 3, React Router, Framer Motion, Lucide React, Axios (`recharts` deferred until charts are needed)
-- Backend: Node.js, Express 4, JavaScript (ESM), Helmet, CORS, Morgan, Zod
+- Frontend: React 18, Vite 6, **TypeScript (strict)**, Tailwind CSS 3, React Router, Framer Motion, Lucide React, Axios (`recharts` deferred until charts are needed)
+- Backend: Node.js, Express 4, **TypeScript (strict, NodeNext ESM)**, `tsx` (dev), Helmet, CORS, Morgan, Zod
+- Shared Types: `shared/types/index.d.ts` (pure declaration module, zero runtime emission)
 - Database: MongoDB Atlas (Mongoose 8, String `_id` planned for `"demo"`)
 - Realtime: Native WebSocket (`ws`) at `/ws?matchId=<id>&since=<seq>` (Phase 4)
 - Scaling / Cache: Redis (Pub/Sub, distributed lease lock, rate limits, cache — Phases 3–6)
 - Primary AI: Google Gemini (free tier, `@google/genai` — Phase 6)
 - Backup AI: Groq (free tier — Phase 6)
-- Testing: Vitest + Supertest
+- Testing: Vitest + Supertest (TypeScript)
 - Over Numbering: 1-based (`1..5` for demo)
 - Demo Match: Match ID `"demo"`, 5 overs/innings, `>= 1` ball every 3s, continuous cycles (`seq` strictly increasing)
 - Roles: Strictly `fan` and `admin` (public signup always creates `fan`)
@@ -23,7 +24,7 @@
 ## Phase Tracker
 | Phase | Name | Status | Tests Run | Notes |
 |---|---|---|---|---|
-| 1 | Project Architecture & Foundation | **COMPLETED** | Vitest + Supertest (10/10 passed), Vite production build (passed), live `/api/health` & `/api/health/ready` & CORS checks (passed), client preview serve check (passed) | Live MongoDB Atlas connectivity **unverified** (no `server/.env` / `MONGODB_URI` configured yet) |
+| 1 | Project Architecture & Foundation | **COMPLETED** | Vitest + Supertest (10/10), strict `tsc` typecheck (passed), server & client build (passed), compiled `dist/server.js` & `tsx src/server.ts` `/api/health` (`200 {"status":"ok"}`) | Migrated to strict TypeScript. MongoDB Atlas URI is configured in `server/.env`, but live connection returned TLS alert 80 (`503` on `/api/health/ready`) — see Pending Items |
 | 2 | Authentication & Match Management | NOT STARTED | NONE | Waiting for user approval |
 | 3 | Cricket Engine & Live Simulator | NOT STARTED | NONE | Waiting for user approval |
 | 4 | Real-time WebSocket System | NOT STARTED | NONE | Waiting for user approval |
@@ -31,25 +32,26 @@
 | 6 | AI Intelligence Integration | NOT STARTED | NONE | Waiting for user approval |
 | 7 | Premium UI, Testing & Deployment | NOT STARTED | NONE | Waiting for user approval |
 
-## Phase 1 Checklist
+## Phase 1 & TypeScript Migration Checklist
 ### Completed & Verified
-- [x] Monorepo structure (`client/`, `server/`, `docs/`, root `package.json`, `.gitignore`)
-- [x] Backend modular Express foundation (`app.js` / `server.js` separation, env validation with Zod, Helmet, CORS via `CLIENT_URL`, JSON body limit, Morgan logging, 404 handler, centralized error handler, Mongoose connection wrapper)
-- [x] `GET /api/health` returns exact `200 { "status": "ok" }`
-- [x] `GET /api/health/ready` honestly returns `503` when MongoDB is unconfigured/disconnected
-- [x] Frontend foundation (React + Vite + Tailwind dark sports-tech theme with lime/emerald accents, React Router, Framer Motion, Lucide React, centralized Axios client with `VITE_API_URL`, reusable `LoadingState` / `ErrorState` / `EmptyState`, `HomePage`, `SystemStatusPage`, `NotFoundPage`)
-- [x] Root scripts (`dev`, `dev:client`, `dev:server`, `test`, `build`, `health`) tested/configured for Windows PowerShell
-- [x] `.env.example` files for backend and frontend (no credentials committed, `.env` gitignored)
-- [x] Documentation (`README.md`, `docs/ARCHITECTURE.md`, `docs/API_DESIGN.md`, `docs/DATABASE_DESIGN.md`, `docs/DEVELOPMENT_GUIDE.md`)
-- [x] Backend Vitest + Supertest tests (`env.test.js`, `health.test.js`) passing: **10/10**
-- [x] Frontend production build passing (`client/dist`)
-- [x] Verified no backend secret keys leaked into `client/dist`
-- [x] Project branding updated from Krikbuzz Live to **WicketPulse** (`Every Ball. Every Moment. Every Pulse.`) across frontend, backend, docs, and `package.json` descriptions
+- [x] Monorepo structure (`client/`, `server/`, `shared/types/`, `docs/`, root `package.json`, `.gitignore`)
+- [x] Full backend migration to strict TypeScript (`.ts`, `NodeNext` ESM, `strict: true`, `noUncheckedIndexedAccess: true`, `verbatimModuleSyntax: true`)
+- [x] Full backend test migration to TypeScript (`env.test.ts`, `health.test.ts`, `vitest.config.ts`) — **10/10 passed**
+- [x] Full frontend migration to strict TypeScript (`.tsx`/`.ts`, `vite.config.ts`, `vite-env.d.ts`, `tsconfig.json`, `tsconfig.node.json`)
+- [x] Shared domain & API contract types in `shared/types/index.d.ts` (zero `any`, zero `@ts-ignore`)
+- [x] Obsolete `nodemon` devDependency removed from `server/` (replaced with `tsx watch src/server.ts`)
+- [x] Tailwind config content glob updated to `./src/**/*.{ts,tsx}`
+- [x] `GET /api/health` verified exact `200 { "status": "ok" }` on compiled `dist/server.js` and `tsx src/server.ts`
+- [x] `npm run typecheck` passed (`server/tsconfig.test.json`, `client/tsconfig.json`, `client/tsconfig.node.json`)
+- [x] `npm run build` passed (`server/dist` + `client/dist`)
+- [x] Project branding updated to **WicketPulse** (`Every Ball. Every Moment. Every Pulse.`) and npm package names updated (`wicketpulse`, `wicketpulse-client`, `wicketpulse-server`)
+- [x] Remaining `.js` files outside `node_modules`/`dist`: only `client/postcss.config.js` and `client/tailwind.config.js` (standard build config files)
+- [x] `.env` protected by `.gitignore`; zero secrets exposed or committed
 
-### Pending / Unverified
-- [ ] Live MongoDB Atlas connection (no `server/.env` or `MONGODB_URI` supplied yet — intentionally left unconfigured)
-- [ ] Interactive visual browser check of the running UI (only HTTP serving + production build were verified from CLI)
-- [ ] Phases 2–7 functionality (intentionally excluded per Phase 1 strict scope)
+### Pending / Known Issues
+- [ ] **MongoDB Atlas connection failed (TLS alert 80):** `server/.env` has `MONGODB_URI` configured (`isMongoConfigured: true`), and runtime `/api/health/ready` honestly returns `503` with OpenSSL error `tlsv1 alert internal error (SSL alert number 80)`. Typically caused by the current public IP not being allowlisted in MongoDB Atlas **Network Access → IP Access List**. Fix in Atlas and re-check `/api/health/ready`.
+- [ ] Interactive visual browser check of the running UI
+- [ ] Phases 2–7 functionality (intentionally not started)
 
 ## Mandatory Contract Checklist (Preserved for Phases 2–6)
 - [x] `GET /api/health` -> exact `{ "status": "ok" }` (implemented & tested)

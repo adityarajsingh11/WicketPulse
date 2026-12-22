@@ -8,8 +8,8 @@ An AI-powered real-time cricket match centre built as a modular MERN monorepo.
 
 ## Approved Stack
 
-- **Frontend:** React 18, Vite 6, JavaScript (ESM), Tailwind CSS 3, React Router, Framer Motion, Lucide React, Axios (Recharts planned when needed)
-- **Backend:** Node.js, Express 4, JavaScript (ESM), Helmet, CORS, Morgan, Zod
+- **Frontend:** React 18, Vite 6, TypeScript (strict), Tailwind CSS 3, React Router, Framer Motion, Lucide React, Axios (Recharts planned when needed)
+- **Backend:** Node.js, Express 4, TypeScript (strict, NodeNext ESM), Helmet, CORS, Morgan, Zod
 - **Database:** MongoDB Atlas with Mongoose 8
 - **Testing:** Vitest + Supertest
 - **Planned Infrastructure:** Native WebSocket (`ws`), Redis, Google Gemini (primary AI), Groq (fallback AI)
@@ -31,12 +31,14 @@ An AI-powered real-time cricket match centre built as a modular MERN monorepo.
 │   │   ├── pages/
 │   │   ├── services/
 │   │   ├── utils/
-│   │   ├── App.jsx
-│   │   └── main.jsx
+│   │   ├── App.tsx
+│   │   └── main.tsx
 │   ├── .env.example
 │   ├── package.json
-│   └── vite.config.js
-├── server/                  # Express REST API backend
+│   ├── tsconfig.json
+│   ├── tsconfig.node.json
+│   └── vite.config.ts
+├── server/                  # Express + TypeScript REST API backend
 │   ├── src/
 │   │   ├── config/
 │   │   ├── constants/
@@ -47,11 +49,15 @@ An AI-powered real-time cricket match centre built as a modular MERN monorepo.
 │   │   ├── services/
 │   │   ├── sockets/
 │   │   ├── utils/
-│   │   ├── app.js
-│   │   └── server.js
+│   │   ├── app.ts
+│   │   └── server.ts
 │   ├── tests/
 │   ├── .env.example
-│   └── package.json
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── tsconfig.test.json
+├── shared/
+│   └── types/index.d.ts     # Pure shared TypeScript domain & API contract types
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── API_DESIGN.md
@@ -75,8 +81,8 @@ Install dependencies in the root, backend, and frontend:
 
 ```powershell
 npm install
-npm --prefix server install
-npm --prefix client install
+cd server; npm install; cd ..
+cd client; npm install; cd ..
 ```
 
 ## Environment Setup
@@ -98,8 +104,9 @@ npm run dev           # Run backend and frontend concurrently
 npm run dev:server    # Run Express backend (http://localhost:5000)
 npm run dev:client    # Run Vite frontend (http://localhost:5173)
 npm run health        # Verify GET http://localhost:5000/api/health
+npm run typecheck     # Strict TypeScript check across server, tests and client
 npm test              # Run backend Vitest + Supertest suite
-npm run build         # Build frontend production bundle (client/dist)
+npm run build         # Compile backend (server/dist) and frontend (client/dist)
 ```
 
 ## Documentation
