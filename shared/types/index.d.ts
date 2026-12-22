@@ -59,18 +59,70 @@ export interface InningsSummary {
   target?: number;
 }
 
+export interface TossInfo {
+  winnerCode: string;
+  decision: 'BAT' | 'BOWL';
+}
+
 export interface Match {
   id: string;
   title: string;
   format: MatchFormat;
   oversLimit: number;
   status: MatchStatus;
+  venue?: string;
+  startTime?: string | null;
   cycle: number;
   teams: [Team, Team];
+  toss?: TossInfo | null;
   currentInnings: 1 | 2;
   innings: InningsSummary[];
   seq: number;
+  version?: number;
   resultText?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreateMatchInput {
+  id?: string;
+  title: string;
+  format?: MatchFormat;
+  oversLimit?: number;
+  status?: MatchStatus;
+  venue?: string;
+  startTime?: string | null;
+  teams: [Team, Team];
+  toss?: TossInfo | null;
+  currentInnings?: 1 | 2;
+  innings?: InningsSummary[];
+  resultText?: string | null;
+}
+
+export interface UpdateMatchInput {
+  title?: string;
+  format?: MatchFormat;
+  oversLimit?: number;
+  status?: MatchStatus;
+  venue?: string;
+  startTime?: string | null;
+  teams?: [Team, Team];
+  toss?: TossInfo | null;
+  currentInnings?: 1 | 2;
+  innings?: InningsSummary[];
+  resultText?: string | null;
+}
+
+export interface MatchesResponse {
+  matches: Match[];
+}
+
+export interface MatchResponse {
+  match: Match;
+}
+
+export interface MeResponse {
+  user: User;
 }
 
 /* -------------------- Balls & Commentary -------------------- */

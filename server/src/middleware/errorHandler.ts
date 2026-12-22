@@ -1,13 +1,15 @@
 import type { ErrorRequestHandler } from 'express';
+import mongoose from 'mongoose';
 import type { ApiErrorResponse } from '@shared/types';
 import { HTTP_STATUS } from '../constants/httpStatus.js';
 import { AppError } from '../utils/AppError.js';
 
 interface HttpLikeError extends Error {
   statusCode?: number;
-  code?: string;
+  code?: string | number;
   type?: string;
   details?: unknown;
+  keyValue?: Record<string, unknown>;
 }
 
 export interface ErrorHandlerOptions {
@@ -27,8 +29,14 @@ export function createErrorHandler({
       err instanceof AppError
         ? err.statusCode
         : (errorObj.statusCode ?? HTTP_STATUS.INTERNAL_SERVER_ERROR);
-    let code = err instanceof AppError ? err.code : (errorObj.code ?? 'INTERNAL_ERROR');
+    let code =
+      err instanceof AppError
+        ? err.code
+        : typeof errorObj.code === 'string'
+          ? errorObj.code
+          : 'INTERNAL_ERROR';
     let message = errorObj.message || 'An unexpected error occurred';
+    let details = err instanceof AppError ? err.details : errorObj.details;
 
     // Malformed JSON payload from express.json()
     if (errorObj.type === 'entity.parse.failed') {
@@ -50,6 +58,35 @@ export function createErrorHandler({
       message = 'Origin is not allowed by CORS policy';
     }
 
+    // Mongoose validation errors
+    if (err instanceof mongoose.Error.ValidationError) {
+      statusCode = HTTP_STATUS.BAD_REQUEST;
+      code = 'VALIDATION_ERROR';
+      message = Object.values(err.errors)[0]?.message ?? 'Validation failed';
+      details = Object.values(err.errors).map((fieldErr) => ({
+        field: fieldErr.path,
+        message: fieldErr.message
+      }));
+    }
+
+    // Mongoose cast errors (malformed IDs)
+    if (err instanceof mongoose.Error.CastError) {
+      statusCode = HTTP_STATUS.BAD_REQUEST;
+      code = 'INVALID_ID';
+      message = `Invalid value for field "${err.path}"`;
+    }
+
+    // MongoDB duplicate key errors (11000)
+    if (errorObj.code === 11000) {
+      statusCode = HTTP_STATUS.CONFLICT;
+      code = 'DUPLICATE_RESOURCE';
+      const duplicateFields = Object.keys(errorObj.keyValue ?? {});
+      message =
+        duplicateFields.length > 0
+          ? `A record with that ${duplicateFields.join(', ')} already exists`
+          : 'Resource already exists';
+    }
+
     const isServerError = statusCode >= 500;
     if (!isTest && isServerError) {
       console.error(`[ERROR] ${statusCode} ${code}: ${errorObj.message}`);
@@ -60,7 +97,6 @@ export function createErrorHandler({
       code
     };
 
-    const details = err instanceof AppError ? err.details : errorObj.details;
     if (details !== undefined && !isProduction) {
       payload.details = details;
     }

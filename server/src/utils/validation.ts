@@ -1,0 +1,167 @@
+import { z } from 'zod';
+
+/* -------------------- Auth Schemas -------------------- */
+
+/**
+ * Intentionally omits `role`: public signup MUST always assign role "fan".
+ * Unknown fields such as `role: "admin"` are stripped by Zod.
+ */
+export const signupSchema = z.object({
+  name: z
+    .string({ required_error: 'Name is required' })
+    .trim()
+    .min(2, 'Name must be at least 2 characters')
+    .max(80, 'Name must be at most 80 characters'),
+  email: z
+    .string({ required_error: 'Email is required' })
+    .trim()
+    .toLowerCase()
+    .email('Please provide a valid email address')
+    .max(254, 'Email must be at most 254 characters'),
+  password: z
+    .string({ required_error: 'Password is required' })
+    .min(8, 'Password must be at least 8 characters')
+    .max(128, 'Password must be at most 128 characters')
+});
+
+export const loginSchema = z.object({
+  email: z
+    .string({ required_error: 'Email is required' })
+    .trim()
+    .toLowerCase()
+    .email('Please provide a valid email address'),
+  password: z
+    .string({ required_error: 'Password is required' })
+    .min(1, 'Password is required')
+    .max(128, 'Password must be at most 128 characters')
+});
+
+export type SignupBody = z.infer<typeof signupSchema>;
+export type LoginBody = z.infer<typeof loginSchema>;
+
+/* -------------------- Match Schemas -------------------- */
+
+const MATCH_ID_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
+
+export const matchIdParamSchema = z.object({
+  id: z
+    .string()
+    .trim()
+    .regex(
+      MATCH_ID_REGEX,
+      'Match ID must start with a letter/digit and contain only letters, digits, hyphens, or underscores (max 64 chars)'
+    )
+});
+
+export const matchFormatSchema = z.enum(['T5', 'T20', 'ODI', 'CUSTOM']);
+export const matchStatusSchema = z.enum(['UPCOMING', 'LIVE', 'INNINGS_BREAK', 'COMPLETED']);
+
+export const listMatchesQuerySchema = z.object({
+  status: matchStatusSchema.optional()
+});
+
+const teamPlayerSchema = z.object({
+  id: z.string().trim().min(1).max(40),
+  name: z.string().trim().min(2).max(60),
+  role: z.enum(['BATTER', 'BOWLER', 'ALL_ROUNDER', 'WICKET_KEEPER']).optional()
+});
+
+const teamSchema = z.object({
+  code: z.string().trim().min(2).max(6).toUpperCase(),
+  name: z.string().trim().min(2).max(60),
+  color: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'Team color must be a 6-digit hex color')
+    .optional(),
+  players: z.array(teamPlayerSchema).max(15).default([])
+});
+
+const tossSchema = z.object({
+  winnerCode: z.string().trim().min(2).max(6).toUpperCase(),
+  decision: z.enum(['BAT', 'BOWL'])
+});
+
+const inningsSummarySchema = z.object({
+  number: z.union([z.literal(1), z.literal(2)]),
+  battingCode: z.string().trim().min(2).max(6).toUpperCase(),
+  bowlingCode: z.string().trim().min(2).max(6).toUpperCase(),
+  runs: z.number().int().min(0).default(0),
+  wickets: z.number().int().min(0).max(10).default(0),
+  legalBalls: z.number().int().min(0).default(0),
+  overs: z.string().trim().min(1).default('0.0'),
+  target: z.number().int().min(1).optional()
+});
+
+export const createMatchSchema = z
+  .object({
+    id: z.string().trim().regex(MATCH_ID_REGEX, 'Invalid match ID format').optional(),
+    title: z.string().trim().min(3, 'Title must be at least 3 characters').max(120),
+    format: matchFormatSchema.default('T5'),
+    oversLimit: z.number().int().min(1).max(50).default(5),
+    status: matchStatusSchema.default('UPCOMING'),
+    venue: z.string().trim().max(120).default(''),
+    startTime: z.string().datetime({ message: 'startTime must be a valid ISO-8601 datetime' }).nullable().optional(),
+    teams: z.tuple([teamSchema, teamSchema]),
+    toss: tossSchema.nullable().optional(),
+    currentInnings: z.union([z.literal(1), z.literal(2)]).default(1),
+    innings: z.array(inningsSummarySchema).max(2).optional(),
+    resultText: z.string().trim().max(200).nullable().optional()
+  })
+  .superRefine((data, ctx) => {
+    const [teamA, teamB] = data.teams;
+    if (teamA.code === teamB.code) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['teams'],
+        message: 'Both teams must have distinct codes'
+      });
+    }
+    if (data.toss && data.toss.winnerCode !== teamA.code && data.toss.winnerCode !== teamB.code) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['toss', 'winnerCode'],
+        message: 'Toss winner must match one of the two teams'
+      });
+    }
+  });
+
+export const updateMatchSchema = z
+  .object({
+    title: z.string().trim().min(3).max(120).optional(),
+    format: matchFormatSchema.optional(),
+    oversLimit: z.number().int().min(1).max(50).optional(),
+    status: matchStatusSchema.optional(),
+    venue: z.string().trim().max(120).optional(),
+    startTime: z.string().datetime({ message: 'startTime must be a valid ISO-8601 datetime' }).nullable().optional(),
+    teams: z.tuple([teamSchema, teamSchema]).optional(),
+    toss: tossSchema.nullable().optional(),
+    currentInnings: z.union([z.literal(1), z.literal(2)]).optional(),
+    innings: z.array(inningsSummarySchema).max(2).optional(),
+    resultText: z.string().trim().max(200).nullable().optional()
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be provided for update'
+  })
+  .superRefine((data, ctx) => {
+    if (data.teams) {
+      const [teamA, teamB] = data.teams;
+      if (teamA.code === teamB.code) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['teams'],
+          message: 'Both teams must have distinct codes'
+        });
+      }
+      if (data.toss && data.toss.winnerCode !== teamA.code && data.toss.winnerCode !== teamB.code) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['toss', 'winnerCode'],
+          message: 'Toss winner must match one of the two teams'
+        });
+      }
+    }
+  });
+
+export type CreateMatchBody = z.infer<typeof createMatchSchema>;
+export type UpdateMatchBody = z.infer<typeof updateMatchSchema>;

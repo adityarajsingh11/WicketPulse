@@ -9,7 +9,6 @@ import {
   Sparkles
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { BRAND, ROADMAP_PHASES } from '../constants/appConfig';
@@ -137,12 +136,21 @@ export function HomePage() {
           )}
         </div>
 
-        <div className="surface-card p-6">
-          <h2 className="mb-4 font-display text-lg font-semibold text-zinc-100">Live Matches</h2>
-          <EmptyState
-            title="Match Centre Coming Soon"
-            description="Authentication, live match data and the continuous 5-over demo simulator arrive in Phases 2 and 3."
-          />
+        <div className="surface-card flex flex-col justify-between p-6">
+          <div>
+            <h2 className="mb-3 font-display text-lg font-semibold text-zinc-100">Matches Hub</h2>
+            <p className="text-xs leading-relaxed text-zinc-400">
+              Browse stored fixtures, sign in as a fan, or manage matches as an administrator. The
+              continuous 5-over demo simulator arrives in Phase 3.
+            </p>
+          </div>
+          <Link
+            to="/matches"
+            className="mt-5 inline-flex w-fit items-center gap-2 rounded-xl border border-pulse-500/40 bg-pulse-500/10 px-3.5 py-2 text-xs font-semibold text-pulse-lime transition hover:bg-pulse-500/20"
+          >
+            Browse Matches
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
       </section>
 
@@ -167,15 +175,29 @@ export function HomePage() {
             <div
               key={phase.id}
               className={`rounded-xl border px-3.5 py-3 text-xs ${
-                phase.status === 'active'
-                  ? 'border-pulse-500/40 bg-pulse-500/10 text-zinc-100'
-                  : 'border-pitch-700/70 bg-pitch-950/60 text-zinc-400'
+                phase.status === 'done'
+                  ? 'border-pulse-500/25 bg-pitch-900 text-zinc-200'
+                  : phase.status === 'active'
+                    ? 'border-pulse-500/40 bg-pulse-500/10 text-zinc-100'
+                    : 'border-pitch-700/70 bg-pitch-950/60 text-zinc-400'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">Phase {phase.id}</span>
-                <span className={phase.status === 'active' ? 'text-pulse-lime' : 'text-zinc-500'}>
-                  {phase.status === 'active' ? 'Active' : 'Planned'}
+                <span
+                  className={
+                    phase.status === 'done'
+                      ? 'text-pulse-400'
+                      : phase.status === 'active'
+                        ? 'text-pulse-lime'
+                        : 'text-zinc-500'
+                  }
+                >
+                  {phase.status === 'done'
+                    ? 'Done'
+                    : phase.status === 'active'
+                      ? 'Active'
+                      : 'Planned'}
                 </span>
               </div>
               <p className="mt-1 text-zinc-300">{phase.title}</p>

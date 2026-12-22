@@ -1,6 +1,6 @@
 # Database Design — WicketPulse
 
-> MongoDB Atlas (Mongoose). No collections are written or migrated in Phase 1.
+> MongoDB Atlas (Mongoose 8). Phase 2 implements `User` and `Match` models with explicit indexes; Phases 3–6 collections remain planned.
 
 ## Design Principles
 1. **String `_id` for matches** so the mandatory `"demo"` match ID works cleanly without Mongoose `ObjectId` cast errors.
@@ -8,12 +8,19 @@
 3. **Monotonic `seq` per match** that never resets across `"demo"` 5-over cycles, keeping `?since=<seq>` replay always consistent.
 4. **Database-enforced invariants** using unique compound indexes for duplicate prediction prevention, idempotent over settlement, and ball sequence uniqueness.
 
-## Planned Collections (Phases 2–6)
+## Implemented Collections (Phase 2)
 
 | Collection | `_id` | Key Fields | Indexes |
 |---|---|---|---|
-| `users` | `ObjectId` | `name`, `email` (lowercase), `passwordHash`, `role` (`"fan" \| "admin"`), `createdAt` | Unique `{ email: 1 }` |
-| `matches` | `String` (`"demo"`, etc.) | `title`, `format`, `oversLimit` (`5` for `"demo"`), `status`, `cycle` (int, starts at `1`), `teams[]`, `currentInnings`, `innings[]`, `seq`, `version`, `simulator`, `result`, `archivedResults[]` | `{ status: 1 }` |
+| `users` | `ObjectId` | `name` (2–80), `email` (lowercase, trimmed), `passwordHash` (`select: false`, bcrypt), `role` (`"fan" \| "admin"`, default `"fan"`), `createdAt`, `updatedAt` | **Unique** `{ email: 1 }` |
+| `matches` | `String` (`"demo"`, slug, etc.) | `title`, `format` (`T5\|T20\|ODI\|CUSTOM`), `oversLimit` (1–50), `status` (`UPCOMING\|LIVE\|INNINGS_BREAK\|COMPLETED`), `venue`, `startTime`, `cycle`, `teams[2]` (`code`, `name`, `color`, `players[]`), `toss` (`winnerCode`, `decision`), `currentInnings` (1\|2), `innings[]`, `seq`, `version`, `resultText`, `createdBy` (`ObjectId` ref `User`), `createdAt`, `updatedAt` | `{ status: 1 }`; `{ status: 1, startTime: -1 }` |
+
+**Admin Provisioning:** Public signup (`POST /api/auth/signup`) always writes `role: "fan"`. Admins are provisioned exclusively via the trusted script `npm --prefix server run seed:admin` using `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` from `server/.env`.
+
+## Planned Collections (Phases 3–6)
+
+| Collection | `_id` | Key Fields | Indexes |
+|---|---|---|---|
 | `ball_events` | `ObjectId` | `matchId` (String), `cycle`, `seq`, `innings`, `over` (1-based), `ballInOver`, `isLegalDelivery`, `runsBat`, `extraType`, `runsExtra`, `runsTotal`, `wicket`, `scoreAfter`, `commentary`, `commentaryStatus` (`pending \| ready`), `commentarySource` (`gemini \| groq \| fallback`), `isAiGenerated` (boolean), `createdAt` | Unique `{ matchId: 1, seq: 1 }`; Stats `{ matchId: 1, cycle: 1, innings: 1, over: 1, seq: 1 }` |
 | `predictions` | `ObjectId` | `matchId`, `cycle`, `innings`, `over` (1-based), `userId`, `userName`, `bucket` (`"0-5" \| "6-10" \| "11+"`), `actualRuns`, `actualBucket`, `pointsAwarded` (`0 \| 3 \| 10`), `outcome`, `settledAt`, `createdAt` | Unique `{ matchId: 1, cycle: 1, innings: 1, over: 1, userId: 1 }` |
 | `over_settlements` | `ObjectId` | `matchId`, `cycle`, `innings`, `over`, `actualRuns`, `actualBucket`, `settledAt` | Unique `{ matchId: 1, cycle: 1, innings: 1, over: 1 }` |

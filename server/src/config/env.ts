@@ -9,12 +9,18 @@ const PLACEHOLDER_MONGO_VALUES = new Set<string>([
   'mongodb+srv://...'
 ]);
 
+const PLACEHOLDER_JWT_VALUES = new Set<string>([
+  '',
+  'replace_with_secure_random_secret'
+]);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   CLIENT_URL: z.string().trim().min(1).default('http://localhost:5173'),
   MONGODB_URI: z.string().trim().optional().default(''),
   JWT_SECRET: z.string().trim().optional().default(''),
+  JWT_EXPIRES_IN: z.string().trim().min(1).default('7d'),
   GEMINI_API_KEY: z.string().trim().optional().default(''),
   GROQ_API_KEY: z.string().trim().optional().default(''),
   REDIS_URL: z.string().trim().optional().default(''),
@@ -39,6 +45,9 @@ export interface AppEnv {
   readonly allowedOrigins: readonly string[];
   readonly mongodbUri: string;
   readonly isMongoConfigured: boolean;
+  readonly jwtSecret: string;
+  readonly jwtExpiresIn: string;
+  readonly isJwtConfigured: boolean;
   readonly jsonBodyLimit: string;
   readonly integrations: IntegrationConfig;
 }
@@ -82,6 +91,8 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     throw new Error('MONGODB_URI must start with "mongodb://" or "mongodb+srv://"');
   }
 
+  const isJwtConfigured = !PLACEHOLDER_JWT_VALUES.has(data.JWT_SECRET);
+
   return Object.freeze({
     nodeEnv: data.NODE_ENV,
     isProduction: data.NODE_ENV === 'production',
@@ -91,10 +102,12 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     allowedOrigins: Object.freeze(allowedOrigins),
     mongodbUri: isMongoConfigured ? data.MONGODB_URI : '',
     isMongoConfigured,
+    jwtSecret: isJwtConfigured ? data.JWT_SECRET : '',
+    jwtExpiresIn: data.JWT_EXPIRES_IN,
+    isJwtConfigured,
     jsonBodyLimit: data.JSON_BODY_LIMIT,
     integrations: Object.freeze({
-      jwtConfigured:
-        Boolean(data.JWT_SECRET) && data.JWT_SECRET !== 'replace_with_secure_random_secret',
+      jwtConfigured: isJwtConfigured,
       geminiConfigured: Boolean(data.GEMINI_API_KEY),
       groqConfigured: Boolean(data.GROQ_API_KEY),
       redisConfigured: Boolean(data.REDIS_URL)

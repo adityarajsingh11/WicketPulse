@@ -1,18 +1,18 @@
 # WicketPulse — Implementation Status
 
-> Last updated: 2026-12-22
-> Overall state: **Phase 1 Completed & Migrated to Strict TypeScript — Waiting for Approval to Start Phase 2**
+> Last updated: 2026-12-23
+> Overall state: **Phase 2 Completed — Ready for Review (Waiting for Approval to Start Phase 3)**
 
 ## Locked Stack & Decisions
 - Frontend: React 18, Vite 6, **TypeScript (strict)**, Tailwind CSS 3, React Router, Framer Motion, Lucide React, Axios (`recharts` deferred until charts are needed)
-- Backend: Node.js, Express 4, **TypeScript (strict, NodeNext ESM)**, `tsx` (dev), Helmet, CORS, Morgan, Zod
+- Backend: Node.js, Express 4, **TypeScript (strict, NodeNext ESM)**, `tsx` (dev), `bcryptjs`, `jsonwebtoken`, Helmet, CORS, Morgan, Zod
 - Shared Types: `shared/types/index.d.ts` (pure declaration module, zero runtime emission)
-- Database: MongoDB Atlas (Mongoose 8, String `_id` planned for `"demo"`)
+- Database: MongoDB Atlas (Mongoose 8, String `_id` for `"demo"`)
 - Realtime: Native WebSocket (`ws`) at `/ws?matchId=<id>&since=<seq>` (Phase 4)
 - Scaling / Cache: Redis (Pub/Sub, distributed lease lock, rate limits, cache — Phases 3–6)
 - Primary AI: Google Gemini (free tier, `@google/genai` — Phase 6)
 - Backup AI: Groq (free tier — Phase 6)
-- Testing: Vitest + Supertest (TypeScript)
+- Testing: Vitest + Supertest + `mongodb-memory-server` (isolated in-memory MongoDB for tests)
 - Over Numbering: 1-based (`1..5` for demo)
 - Demo Match: Match ID `"demo"`, 5 overs/innings, `>= 1` ball every 3s, continuous cycles (`seq` strictly increasing)
 - Roles: Strictly `fan` and `admin` (public signup always creates `fan`)
@@ -24,41 +24,45 @@
 ## Phase Tracker
 | Phase | Name | Status | Tests Run | Notes |
 |---|---|---|---|---|
-| 1 | Project Architecture & Foundation | **COMPLETED** | Vitest + Supertest (10/10), strict `tsc` typecheck (passed), server & client build (passed), compiled `dist/server.js` & `tsx src/server.ts` `/api/health` (`200 {"status":"ok"}`) | Migrated to strict TypeScript. MongoDB Atlas URI is configured in `server/.env`, but live connection returned TLS alert 80 (`503` on `/api/health/ready`) — see Pending Items |
-| 2 | Authentication & Match Management | NOT STARTED | NONE | Waiting for user approval |
+| 1 | Project Architecture & Foundation | **COMPLETED** | Vitest + Supertest (10/10), strict `tsc` typecheck, server & client build | Strict TypeScript ESM monorepo |
+| 2 | Authentication & Match Management | **COMPLETED** | Vitest + Supertest + `mongodb-memory-server` (**22/22 passed** across 3 files), strict `tsc` typecheck (passed), full server & client build (passed), compiled `dist/server.js` runtime check | Live MongoDB Atlas connected during initial probe (`wicketpulse`), then returned intermittent IP-whitelist / TLS alert 80 on subsequent probe. `JWT_SECRET` in `server/.env` still needs a real random secret for local runtime auth |
 | 3 | Cricket Engine & Live Simulator | NOT STARTED | NONE | Waiting for user approval |
 | 4 | Real-time WebSocket System | NOT STARTED | NONE | Waiting for user approval |
 | 5 | Predictions & Fan Community | NOT STARTED | NONE | Waiting for user approval |
 | 6 | AI Intelligence Integration | NOT STARTED | NONE | Waiting for user approval |
 | 7 | Premium UI, Testing & Deployment | NOT STARTED | NONE | Waiting for user approval |
 
-## Phase 1 & TypeScript Migration Checklist
+## Phase 2 Checklist
 ### Completed & Verified
-- [x] Monorepo structure (`client/`, `server/`, `shared/types/`, `docs/`, root `package.json`, `.gitignore`)
-- [x] Full backend migration to strict TypeScript (`.ts`, `NodeNext` ESM, `strict: true`, `noUncheckedIndexedAccess: true`, `verbatimModuleSyntax: true`)
-- [x] Full backend test migration to TypeScript (`env.test.ts`, `health.test.ts`, `vitest.config.ts`) — **10/10 passed**
-- [x] Full frontend migration to strict TypeScript (`.tsx`/`.ts`, `vite.config.ts`, `vite-env.d.ts`, `tsconfig.json`, `tsconfig.node.json`)
-- [x] Shared domain & API contract types in `shared/types/index.d.ts` (zero `any`, zero `@ts-ignore`)
-- [x] Obsolete `nodemon` devDependency removed from `server/` (replaced with `tsx watch src/server.ts`)
-- [x] Tailwind config content glob updated to `./src/**/*.{ts,tsx}`
-- [x] `GET /api/health` verified exact `200 { "status": "ok" }` on compiled `dist/server.js` and `tsx src/server.ts`
+- [x] `User` Mongoose model (`users` collection, unique `{ email: 1 }`, `passwordHash` with `select: false`, `role: "fan" | "admin"`)
+- [x] `Match` Mongoose model (`matches` collection, String `_id` supporting `"demo"`, distinct 2-team validation, toss, innings, `seq`, `version`, `{ status: 1 }` & `{ status: 1, startTime: -1 }` indexes)
+- [x] `POST /api/auth/signup` (bcrypt 10 rounds, always assigns `role: "fan"`, strips client-supplied role, `409` duplicate email, returns `{ token, user }`)
+- [x] `POST /api/auth/login` (bcrypt verify, `401` on invalid credentials, returns `{ token, user }`)
+- [x] `GET /api/auth/me` (protected via `Authorization: Bearer <token>`)
+- [x] Reusable typed JWT middleware (`requireAuth`, `requireRole`, `requireAdmin`) and `Express.Request.user` augmentation
+- [x] Match management endpoints (`GET /api/matches`, `GET /api/matches/:id`, admin-only `POST`, `PATCH`, `DELETE`)
+- [x] Trusted admin bootstrap script (`server/src/scripts/seedAdmin.ts` via `npm --prefix server run seed:admin`)
+- [x] Enhanced centralized error handler for Mongoose `ValidationError` (`400`), `CastError` (`400`), and duplicate key `11000` (`409`)
+- [x] Isolated Vitest + Supertest + `mongodb-memory-server` test suite: **3 test files, 22/22 passed** (`env.test.ts` 4, `health.test.ts` 6, `authAndMatches.test.ts` 12)
+- [x] Frontend TypeScript integration: `AuthContext.tsx`, `ProtectedRoute.tsx`, `authService.ts`, `matchService.ts`, Bearer interceptor in `apiClient.ts`, `LoginPage.tsx`, `SignupPage.tsx`, `MatchesPage.tsx`, `AdminMatchesPage.tsx`, role-aware navbar in `MainLayout.tsx`
+- [x] `GET /api/health` verified exact `200 { "status": "ok" }`
 - [x] `npm run typecheck` passed (`server/tsconfig.test.json`, `client/tsconfig.json`, `client/tsconfig.node.json`)
 - [x] `npm run build` passed (`server/dist` + `client/dist`)
-- [x] Project branding updated to **WicketPulse** (`Every Ball. Every Moment. Every Pulse.`) and npm package names updated (`wicketpulse`, `wicketpulse-client`, `wicketpulse-server`)
-- [x] Remaining `.js` files outside `node_modules`/`dist`: only `client/postcss.config.js` and `client/tailwind.config.js` (standard build config files)
-- [x] `.env` protected by `.gitignore`; zero secrets exposed or committed
+- [x] Zero secret names leaked into `client/dist/assets/*.js`
 
 ### Pending / Known Issues
-- [ ] **MongoDB Atlas connection failed (TLS alert 80):** `server/.env` has `MONGODB_URI` configured (`isMongoConfigured: true`), and runtime `/api/health/ready` honestly returns `503` with OpenSSL error `tlsv1 alert internal error (SSL alert number 80)`. Typically caused by the current public IP not being allowlisted in MongoDB Atlas **Network Access → IP Access List**. Fix in Atlas and re-check `/api/health/ready`.
-- [ ] Interactive visual browser check of the running UI
-- [ ] Phases 2–7 functionality (intentionally not started)
+- [ ] **`JWT_SECRET` in `server/.env` is still a placeholder** (`integrations.jwt: "not_configured"`). Replace with a cryptographically random secret before testing signup/login against the running local server (auth endpoints honestly return `503 JWT_NOT_CONFIGURED` until set).
+- [ ] **Intermittent MongoDB Atlas connectivity:** Initial probe connected to database `wicketpulse`, but subsequent probes returned Atlas IP-whitelist / OpenSSL `SSL alert number 80` (`503` on `/api/health/ready`). When disconnected, `GET /api/matches` hits Mongoose's 10s buffering timeout (`500`). Confirm your current public IP is allowlisted in Atlas **Network Access → IP Access List**.
+- [ ] Optional `ADMIN_NAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` values must be supplied in `server/.env` before running `seed:admin`.
+- [ ] Interactive visual browser verification of the new Login, Signup, Matches, and Admin pages has not been performed.
+- [ ] Phases 3–7 functionality (intentionally not started).
 
-## Mandatory Contract Checklist (Preserved for Phases 2–6)
+## Mandatory Contract Checklist (Preserved)
 - [x] `GET /api/health` -> exact `{ "status": "ok" }` (implemented & tested)
-- [ ] `POST /api/auth/signup` -> always creates `fan` (Phase 2)
-- [ ] `POST /api/auth/login` (Phase 2)
-- [ ] `GET /api/matches` (Phase 2)
-- [ ] `GET /api/matches/:id/balls?since=<seq>` -> exact `{ "balls": [...] }`, ascending `seq` (Phase 2/3)
+- [x] `POST /api/auth/signup` -> always creates `fan` (implemented & tested)
+- [x] `POST /api/auth/login` (implemented & tested)
+- [x] `GET /api/matches` (implemented & tested)
+- [ ] `GET /api/matches/:id/balls?since=<seq>` -> exact `{ "balls": [...] }`, ascending `seq` (Phase 3)
 - [ ] `POST /api/matches/:id/predictions` -> `{ innings, over, bucket }`, 1-based, `"0-5" | "6-10" | "11+"`, 1/fan/over, lock on over start, 10/3/0 scoring (Phase 5)
 - [ ] `GET /api/matches/:id/leaderboard` (Phase 5)
 - [ ] `POST /api/matches/:id/chat` -> exact `{ "text": "..." }`, 5/10s/user (`429`), AI moderation (`422` abusive, `503` fail-closed) (Phase 5/6)
