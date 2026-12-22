@@ -48,6 +48,47 @@ export interface Team {
   players: TeamPlayer[];
 }
 
+export interface ExtrasBreakdown {
+  wides: number;
+  noBalls: number;
+  byes: number;
+  legByes: number;
+  total: number;
+}
+
+export interface BatterScorecardEntry {
+  playerId: string;
+  name: string;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  strikeRate: number;
+  dismissal: string;
+  isOut: boolean;
+  isOnStrike: boolean;
+}
+
+export interface BowlerScorecardEntry {
+  playerId: string;
+  name: string;
+  legalBalls: number;
+  overs: string;
+  runsConceded: number;
+  wickets: number;
+  economy: number;
+  wides: number;
+  noBalls: number;
+}
+
+export interface FallOfWicket {
+  wicketNumber: number;
+  score: number;
+  overs: string;
+  batterName: string;
+  seq: number;
+}
+
 export interface InningsSummary {
   number: 1 | 2;
   battingCode: string;
@@ -57,11 +98,27 @@ export interface InningsSummary {
   legalBalls: number;
   overs: string;
   target?: number;
+  runRate?: number;
+  requiredRunRate?: number | null;
+  extras?: ExtrasBreakdown;
+  strikerId?: string | null;
+  nonStrikerId?: string | null;
+  bowlerId?: string | null;
+  nextBatterIndex?: number;
+  battingCard?: BatterScorecardEntry[];
+  bowlingCard?: BowlerScorecardEntry[];
+  fallOfWickets?: FallOfWicket[];
 }
 
 export interface TossInfo {
   winnerCode: string;
   decision: 'BAT' | 'BOWL';
+}
+
+export interface SimulatorMetadata {
+  active: boolean;
+  intervalMs: number;
+  lastTickAt?: string | null;
 }
 
 export interface Match {
@@ -80,8 +137,21 @@ export interface Match {
   seq: number;
   version?: number;
   resultText?: string | null;
+  simulator?: SimulatorMetadata;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export type SimulateAction = 'step' | 'start' | 'pause' | 'status';
+
+export interface SimulateResponse {
+  match: Match;
+  simulatedBalls: BallEvent[];
+  simulator: {
+    matchId: string;
+    running: boolean;
+    intervalMs: number;
+  };
 }
 
 export interface CreateMatchInput {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { MapPin, RefreshCw, Shield, Trophy } from 'lucide-react';
+import { ArrowRight, MapPin, RefreshCw, Shield, Trophy } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { Match } from '@shared/types';
 import { EmptyState } from '../components/EmptyState';
@@ -127,6 +127,14 @@ export function MatchesPage() {
               {match.resultText && (
                 <p className="text-xs font-medium text-pulse-lime">{match.resultText}</p>
               )}
+
+              <Link
+                to={`/matches/${encodeURIComponent(match.id)}`}
+                className="mt-auto inline-flex w-fit items-center gap-1.5 rounded-lg border border-pulse-500/40 bg-pulse-500/10 px-3 py-1.5 text-xs font-semibold text-pulse-lime transition hover:bg-pulse-500/20"
+              >
+                Open Match Centre
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </article>
           ))}
         </div>

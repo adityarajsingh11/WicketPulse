@@ -2,7 +2,7 @@
 
 > Mandatory evaluator endpoints MUST remain directly under `/api/*` (never moved to `/api/v1/*`).
 
-## Implemented in Phase 1 & Phase 2
+## Implemented in Phases 1–3
 
 ### Health Endpoints (Phase 1)
 
@@ -57,16 +57,34 @@ Returns HTTP `200` when MongoDB is connected, or HTTP `503` when MongoDB is unco
 - Protected by `Authorization: Bearer <token>` and `role === "admin"`.
 - Returns `200`: `{ "deleted": true, "id": "..." }`; `404 MATCH_NOT_FOUND` if missing.
 
-## Mandatory Planned Endpoints (Phases 3–6)
+### Cricket Engine & Live Simulator Endpoints (Phase 3)
+
+#### `GET /api/matches/:id/balls?since=<seq>`
+- Public endpoint. Query `since` must be a non-negative integer (defaults to `0`; `400 INVALID_QUERY` otherwise).
+- Returns HTTP `200` with **exact** top-level structure sorted by ascending `seq` (`seq > since`):
+  ```json
+  { "balls": [ { "type": "ball", "matchId": "demo", "seq": 1, "cycle": 1, "innings": 1, "over": 1, "ballInOver": 1, "isLegalDelivery": true, "runsBat": 4, "runsExtra": 0, "extraType": "NONE", "runsTotal": 4, "wicket": null, "score": { "runs": 4, "wickets": 0, "overs": "0.1", "legalBalls": 1 }, "batter": "R. Sharma", "bowler": "J. Bumrah", "commentary": null, "commentaryStatus": "pending", "commentarySource": null, "isAiGenerated": false, "ts": "..." } ] }
+  ```
+- Returns `404 MATCH_NOT_FOUND` if match does not exist.
+
+#### `POST /api/matches/:id/simulate` *(Admin only)*
+- Protected by `Authorization: Bearer <token>` and `role === "admin"` (`401` unauth, `403` for `fan`).
+- Body (optional, defaults to `{ "action": "step", "count": 1 }`):
+  - `action`: `"step" | "start" | "pause" | "status"`
+  - `count`: integer `1..30` (for `"step"`)
+  - `intervalMs`: integer `500..3000` (for `"start"`, default `3000`)
+  - `delivery`: optional explicit delivery override (`runsBat`, `extraType`, `extraRuns`, `wicket`)
+- Returns `200`: `{ "match": { ... }, "simulatedBalls": [...], "simulator": { "matchId", "running", "intervalMs" } }`.
+- Returns `409 SIMULATOR_ALREADY_RUNNING` if another instance holds an active lease.
+
+## Mandatory Planned Endpoints (Phases 4–6)
 
 | Method | Path | Auth / Role | Required Contract |
 |---|---|---|---|
-| `GET` | `/api/matches/:id/balls?since=<seq>` | Public | Returns **exact** top-level `{ "balls": [...] }` sorted by ascending `seq` (`seq > since`) |
 | `POST` | `/api/matches/:id/predictions` | Auth | Body `{ "innings", "over", "bucket" }`. 1-based `over`. Allowed buckets: `"0-5"`, `"6-10"`, `"11+"`. One prediction per fan per over. Locks when the over starts. Scoring: **10** exact, **3** adjacent, **0** otherwise |
 | `GET` | `/api/matches/:id/leaderboard` | Public | Ranked leaderboard by prediction points |
 | `POST` | `/api/matches/:id/chat` | Auth | Request body **exact** `{ "text": "..." }` (backend may map internally to `message`). Rate limit: **5 messages / 10 seconds per user** (`429`). AI moderation: abusive → **`422`**; both AI providers unavailable → **fail closed with `503`** (do not persist or broadcast) |
 | `POST` | `/api/matches/:id/ask` | Auth | Grounded strictly in verified stored MongoDB statistics. Public response **exact** `{ "answer": "..." }` |
-| `POST` | `/api/matches/:id/simulate` | **Admin only** | `401` unauthenticated, `403` for `fan` |
 
 ## WebSocket Contract (Phase 4)
 - **Endpoint:** `/ws?matchId=<id>&since=<seq>`

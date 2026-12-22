@@ -165,3 +165,38 @@ export const updateMatchSchema = z
 
 export type CreateMatchBody = z.infer<typeof createMatchSchema>;
 export type UpdateMatchBody = z.infer<typeof updateMatchSchema>;
+
+/* -------------------- Balls & Simulator Schemas -------------------- */
+
+export const ballsQuerySchema = z.object({
+  since: z
+    .string()
+    .optional()
+    .transform((val) => (val === undefined || val === '' ? 0 : Number(val)))
+    .refine((val) => Number.isInteger(val) && val >= 0, {
+      message: 'Query parameter "since" must be a non-negative integer'
+    })
+});
+
+const deliveryWicketSchema = z.object({
+  kind: z.enum(['BOWLED', 'CAUGHT', 'LBW', 'RUN_OUT', 'STUMPED', 'HIT_WICKET']),
+  fielder: z.string().trim().max(60).nullable().optional()
+});
+
+const deliveryInputSchema = z.object({
+  runsBat: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(6)]),
+  extraType: z.enum(['NONE', 'WIDE', 'NO_BALL', 'BYE', 'LEG_BYE']).default('NONE'),
+  extraRuns: z.number().int().min(1).max(6).optional(),
+  wicket: deliveryWicketSchema.nullable().optional()
+});
+
+export const simulateBodySchema = z
+  .object({
+    action: z.enum(['step', 'start', 'pause', 'status']).default('step'),
+    count: z.number().int().min(1).max(30).default(1),
+    intervalMs: z.number().int().min(500).max(3000).optional(),
+    delivery: deliveryInputSchema.optional()
+  })
+  .default({ action: 'step', count: 1 });
+
+export type SimulateBody = z.infer<typeof simulateBodySchema>;

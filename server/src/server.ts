@@ -1,7 +1,8 @@
 import http from 'node:http';
 import { createApp } from './app.js';
-import { connectDatabase, disconnectDatabase } from './config/database.js';
+import { connectDatabase, disconnectDatabase, getDatabaseStatus } from './config/database.js';
 import { env } from './config/env.js';
+import { simulatorManager } from './services/simulatorService.js';
 
 const app = createApp(env);
 const server = http.createServer(app);
@@ -18,6 +19,18 @@ async function start(): Promise<void> {
     console.warn(
       '[DB] MONGODB_URI is missing or still a placeholder. Configure server/.env to enable MongoDB Atlas.'
     );
+  }
+
+  // Start the continuous 5-over demo match simulator when MongoDB is connected
+  if (env.demoSimAutostart && getDatabaseStatus().connected) {
+    try {
+      await simulatorManager.bootstrapDemoSimulator(env.simIntervalMs);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[SIM] Failed to bootstrap demo simulator: ${message}`);
+    }
+  } else if (env.demoSimAutostart) {
+    console.warn('[SIM] Demo simulator deferred because MongoDB is not connected.');
   }
 
   server.listen(env.port, () => {
@@ -37,6 +50,7 @@ function shutdown(signal: NodeJS.Signals): void {
   server.close(() => {
     void (async () => {
       try {
+        await simulatorManager.stopAll();
         await disconnectDatabase();
         console.log('[SERVER] Shutdown complete.');
         process.exit(0);

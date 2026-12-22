@@ -5,6 +5,7 @@ import { MainLayout } from './layouts/MainLayout';
 import { AdminMatchesPage } from './pages/AdminMatchesPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { MatchCentrePage } from './pages/MatchCentrePage';
 import { MatchesPage } from './pages/MatchesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SignupPage } from './pages/SignupPage';
@@ -18,6 +19,7 @@ export function App() {
           <Route element={<MainLayout />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/matches" element={<MatchesPage />} />
+            <Route path="/matches/:id" element={<MatchCentrePage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route

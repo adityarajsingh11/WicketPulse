@@ -1,5 +1,9 @@
 import mongoose, { type HydratedDocument, type Model, Schema, Types } from 'mongoose';
 import type {
+  BatterScorecardEntry,
+  BowlerScorecardEntry,
+  ExtrasBreakdown,
+  FallOfWicket,
   InningsSummary,
   Match,
   MatchFormat,
@@ -8,6 +12,14 @@ import type {
   TeamPlayer,
   TossInfo
 } from '@shared/types';
+
+export interface ISimulatorLease {
+  active: boolean;
+  intervalMs: number;
+  ownerInstanceId: string | null;
+  leaseUntil: Date | null;
+  lastTickAt: Date | null;
+}
 
 export interface IMatch {
   _id: string;
@@ -25,6 +37,7 @@ export interface IMatch {
   seq: number;
   version: number;
   resultText: string | null;
+  simulator: ISimulatorLease;
   createdBy: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
@@ -63,6 +76,59 @@ const tossSchema = new Schema<TossInfo>(
   { _id: false }
 );
 
+const extrasSchema = new Schema<ExtrasBreakdown>(
+  {
+    wides: { type: Number, required: true, min: 0, default: 0 },
+    noBalls: { type: Number, required: true, min: 0, default: 0 },
+    byes: { type: Number, required: true, min: 0, default: 0 },
+    legByes: { type: Number, required: true, min: 0, default: 0 },
+    total: { type: Number, required: true, min: 0, default: 0 }
+  },
+  { _id: false }
+);
+
+const batterEntrySchema = new Schema<BatterScorecardEntry>(
+  {
+    playerId: { type: String, required: true },
+    name: { type: String, required: true },
+    runs: { type: Number, required: true, min: 0, default: 0 },
+    balls: { type: Number, required: true, min: 0, default: 0 },
+    fours: { type: Number, required: true, min: 0, default: 0 },
+    sixes: { type: Number, required: true, min: 0, default: 0 },
+    strikeRate: { type: Number, required: true, min: 0, default: 0 },
+    dismissal: { type: String, required: true, default: 'not out' },
+    isOut: { type: Boolean, required: true, default: false },
+    isOnStrike: { type: Boolean, required: true, default: false }
+  },
+  { _id: false }
+);
+
+const bowlerEntrySchema = new Schema<BowlerScorecardEntry>(
+  {
+    playerId: { type: String, required: true },
+    name: { type: String, required: true },
+    legalBalls: { type: Number, required: true, min: 0, default: 0 },
+    overs: { type: String, required: true, default: '0.0' },
+    runsConceded: { type: Number, required: true, min: 0, default: 0 },
+    wickets: { type: Number, required: true, min: 0, default: 0 },
+    economy: { type: Number, required: true, min: 0, default: 0 },
+    wides: { type: Number, required: true, min: 0, default: 0 },
+    noBalls: { type: Number, required: true, min: 0, default: 0 }
+  },
+  { _id: false }
+);
+
+const fallOfWicketSchema = new Schema<FallOfWicket>(
+  {
+    wicketNumber: { type: Number, required: true, min: 1 },
+    score: { type: Number, required: true, min: 0 },
+    overs: { type: String, required: true },
+    batterName: { type: String, required: true },
+    seq: { type: Number, required: true, min: 1 }
+  },
+  { _id: false }
+);
+
 const inningsSummarySchema = new Schema<InningsSummary>(
   {
     number: { type: Number, required: true, enum: [1, 2] },
@@ -72,7 +138,28 @@ const inningsSummarySchema = new Schema<InningsSummary>(
     wickets: { type: Number, required: true, min: 0, max: 10, default: 0 },
     legalBalls: { type: Number, required: true, min: 0, default: 0 },
     overs: { type: String, required: true, default: '0.0' },
-    target: { type: Number, min: 1 }
+    target: { type: Number, min: 1 },
+    runRate: { type: Number, min: 0, default: 0 },
+    requiredRunRate: { type: Number, default: null },
+    extras: { type: extrasSchema, default: undefined },
+    strikerId: { type: String, default: null },
+    nonStrikerId: { type: String, default: null },
+    bowlerId: { type: String, default: null },
+    nextBatterIndex: { type: Number, min: 0, default: 2 },
+    battingCard: { type: [batterEntrySchema], default: undefined },
+    bowlingCard: { type: [bowlerEntrySchema], default: undefined },
+    fallOfWickets: { type: [fallOfWicketSchema], default: undefined }
+  },
+  { _id: false }
+);
+
+const simulatorSchema = new Schema<ISimulatorLease>(
+  {
+    active: { type: Boolean, required: true, default: false },
+    intervalMs: { type: Number, required: true, default: 3000, min: 500, max: 10000 },
+    ownerInstanceId: { type: String, default: null },
+    leaseUntil: { type: Date, default: null },
+    lastTickAt: { type: Date, default: null }
   },
   { _id: false }
 );
@@ -171,6 +258,16 @@ const matchSchema = new Schema<IMatch>(
       trim: true,
       default: null
     },
+    simulator: {
+      type: simulatorSchema,
+      default: () => ({
+        active: false,
+        intervalMs: 3000,
+        ownerInstanceId: null,
+        leaseUntil: null,
+        lastTickAt: null
+      })
+    },
     createdBy: {
       type: Schema.Types.ObjectId,
       ref: 'User',
@@ -191,21 +288,22 @@ export const MatchModel: Model<IMatch> =
   mongoose.model<IMatch>('Match', matchSchema);
 
 export function toPublicMatch(doc: MatchDocument): Match {
-  const firstTeam = doc.teams[0];
-  const secondTeam = doc.teams[1];
+  const plain = doc.toObject<IMatch>();
+  const firstTeam = plain.teams[0];
+  const secondTeam = plain.teams[1];
   if (!firstTeam || !secondTeam) {
-    throw new Error(`Match "${doc._id}" is missing required pair of teams`);
+    throw new Error(`Match "${plain._id}" is missing required pair of teams`);
   }
 
   return {
-    id: doc._id,
-    title: doc.title,
-    format: doc.format,
-    oversLimit: doc.oversLimit,
-    status: doc.status,
-    venue: doc.venue,
-    startTime: doc.startTime ? doc.startTime.toISOString() : null,
-    cycle: doc.cycle,
+    id: plain._id,
+    title: plain.title,
+    format: plain.format,
+    oversLimit: plain.oversLimit,
+    status: plain.status,
+    venue: plain.venue,
+    startTime: plain.startTime ? new Date(plain.startTime).toISOString() : null,
+    cycle: plain.cycle,
     teams: [
       {
         code: firstTeam.code,
@@ -228,14 +326,14 @@ export function toPublicMatch(doc: MatchDocument): Match {
         }))
       }
     ],
-    toss: doc.toss
+    toss: plain.toss
       ? {
-          winnerCode: doc.toss.winnerCode,
-          decision: doc.toss.decision
+          winnerCode: plain.toss.winnerCode,
+          decision: plain.toss.decision
         }
       : null,
-    currentInnings: doc.currentInnings,
-    innings: doc.innings.map((inn) => ({
+    currentInnings: plain.currentInnings,
+    innings: plain.innings.map((inn) => ({
       number: inn.number,
       battingCode: inn.battingCode,
       bowlingCode: inn.bowlingCode,
@@ -243,12 +341,27 @@ export function toPublicMatch(doc: MatchDocument): Match {
       wickets: inn.wickets,
       legalBalls: inn.legalBalls,
       overs: inn.overs,
-      ...(inn.target !== undefined ? { target: inn.target } : {})
+      ...(inn.target !== undefined ? { target: inn.target } : {}),
+      ...(inn.runRate !== undefined ? { runRate: inn.runRate } : {}),
+      ...(inn.requiredRunRate !== undefined ? { requiredRunRate: inn.requiredRunRate } : {}),
+      ...(inn.extras ? { extras: { ...inn.extras } } : {}),
+      ...(inn.strikerId !== undefined ? { strikerId: inn.strikerId } : {}),
+      ...(inn.nonStrikerId !== undefined ? { nonStrikerId: inn.nonStrikerId } : {}),
+      ...(inn.bowlerId !== undefined ? { bowlerId: inn.bowlerId } : {}),
+      ...(inn.nextBatterIndex !== undefined ? { nextBatterIndex: inn.nextBatterIndex } : {}),
+      ...(inn.battingCard ? { battingCard: inn.battingCard.map((b) => ({ ...b })) } : {}),
+      ...(inn.bowlingCard ? { bowlingCard: inn.bowlingCard.map((b) => ({ ...b })) } : {}),
+      ...(inn.fallOfWickets ? { fallOfWickets: inn.fallOfWickets.map((f) => ({ ...f })) } : {})
     })),
-    seq: doc.seq,
-    version: doc.version,
-    resultText: doc.resultText,
-    createdAt: doc.createdAt.toISOString(),
-    updatedAt: doc.updatedAt.toISOString()
+    seq: plain.seq,
+    version: plain.version,
+    resultText: plain.resultText,
+    simulator: {
+      active: plain.simulator?.active ?? false,
+      intervalMs: plain.simulator?.intervalMs ?? 3000,
+      lastTickAt: plain.simulator?.lastTickAt ? new Date(plain.simulator.lastTickAt).toISOString() : null
+    },
+    createdAt: new Date(plain.createdAt).toISOString(),
+    updatedAt: new Date(plain.updatedAt).toISOString()
   };
 }

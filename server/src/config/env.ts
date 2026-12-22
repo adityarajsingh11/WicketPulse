@@ -24,7 +24,12 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().trim().optional().default(''),
   GROQ_API_KEY: z.string().trim().optional().default(''),
   REDIS_URL: z.string().trim().optional().default(''),
-  JSON_BODY_LIMIT: z.string().trim().min(1).default('1mb')
+  JSON_BODY_LIMIT: z.string().trim().min(1).default('1mb'),
+  SIM_INTERVAL_MS: z.coerce.number().int().min(500).max(3000).default(3000),
+  DEMO_SIM_AUTOSTART: z
+    .enum(['true', 'false'])
+    .optional()
+    .default('true')
 });
 
 export type NodeEnv = 'development' | 'test' | 'production';
@@ -49,6 +54,8 @@ export interface AppEnv {
   readonly jwtExpiresIn: string;
   readonly isJwtConfigured: boolean;
   readonly jsonBodyLimit: string;
+  readonly simIntervalMs: number;
+  readonly demoSimAutostart: boolean;
   readonly integrations: IntegrationConfig;
 }
 
@@ -106,6 +113,8 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     jwtExpiresIn: data.JWT_EXPIRES_IN,
     isJwtConfigured,
     jsonBodyLimit: data.JSON_BODY_LIMIT,
+    simIntervalMs: data.SIM_INTERVAL_MS,
+    demoSimAutostart: data.DEMO_SIM_AUTOSTART === 'true' && data.NODE_ENV !== 'test',
     integrations: Object.freeze({
       jwtConfigured: isJwtConfigured,
       geminiConfigured: Boolean(data.GEMINI_API_KEY),
