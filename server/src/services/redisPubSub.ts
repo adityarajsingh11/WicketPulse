@@ -168,6 +168,47 @@ export class RedisPubSubService implements PubSubTransport {
     }
   }
 
+  public async getCache(key: string): Promise<string | null> {
+    if (!this.publisher || this.publisher.status !== 'ready') {
+      return null;
+    }
+    try {
+      return await this.publisher.get(key);
+    } catch (err) {
+      const errMessage = err instanceof Error ? err.message : String(err);
+      this.lastError = errMessage;
+      return null;
+    }
+  }
+
+  public async setCache(key: string, value: string, ttlSeconds: number): Promise<boolean> {
+    if (!this.publisher || this.publisher.status !== 'ready') {
+      return false;
+    }
+    try {
+      await this.publisher.set(key, value, 'EX', Math.max(1, Math.floor(ttlSeconds)));
+      return true;
+    } catch (err) {
+      const errMessage = err instanceof Error ? err.message : String(err);
+      this.lastError = errMessage;
+      return false;
+    }
+  }
+
+  public async deleteCache(...keys: string[]): Promise<boolean> {
+    if (keys.length === 0 || !this.publisher || this.publisher.status !== 'ready') {
+      return false;
+    }
+    try {
+      await this.publisher.del(...keys);
+      return true;
+    } catch (err) {
+      const errMessage = err instanceof Error ? err.message : String(err);
+      this.lastError = errMessage;
+      return false;
+    }
+  }
+
   public getStatus(): RedisStatus {
     const pubState = this.publisher?.status ?? (this.isConfigured() ? 'disconnected' : 'unconfigured');
     const subState = this.subscriber?.status ?? (this.isConfigured() ? 'disconnected' : 'unconfigured');

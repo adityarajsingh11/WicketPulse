@@ -1,20 +1,30 @@
 import { Router } from 'express';
 import type { AppEnv } from '../config/env.js';
+import {
+  getGlobalLeaderboardHandler,
+  getMyProfileStatsHandler
+} from '../controllers/communityController.js';
+import { createAuthMiddleware } from '../middleware/auth.js';
+import { validateQuery } from '../middleware/validate.js';
+import { leaderboardQuerySchema } from '../utils/validation.js';
 import { createAuthRouter } from './authRoutes.js';
 import { createHealthRouter } from './healthRoutes.js';
 import { createMatchRouter } from './matchRoutes.js';
 
 export function createApiRouter(env: AppEnv): Router {
   const router = Router();
+  const { requireAuth } = createAuthMiddleware(env);
 
   router.use('/health', createHealthRouter(env));
   router.use('/auth', createAuthRouter(env));
   router.use('/matches', createMatchRouter(env));
 
-  // Future phase routers will mount here without using /api/v1:
-  // Phase 3: /matches/:id/balls, /matches/:id/simulate
-  // Phase 5: /matches/:id/predictions, /matches/:id/leaderboard, /matches/:id/chat
-  // Phase 6: /matches/:id/ask
+  // Phase 5: Global/weekly leaderboards & user gamification profile
+  router.get('/leaderboard', validateQuery(leaderboardQuerySchema), getGlobalLeaderboardHandler);
+  router.get('/users/me/profile', requireAuth, getMyProfileStatsHandler);
+
+  // Future phase routers:
+  // Phase 6: /matches/:id/ask, AI commentary & AI moderation
 
   return router;
 }

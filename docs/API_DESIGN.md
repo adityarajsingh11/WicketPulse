@@ -77,13 +77,39 @@ Returns HTTP `200` when MongoDB is connected, or HTTP `503` when MongoDB is unco
 - Returns `200`: `{ "match": { ... }, "simulatedBalls": [...], "simulator": { "matchId", "running", "intervalMs" } }`.
 - Returns `409 SIMULATOR_ALREADY_RUNNING` if another instance holds an active lease.
 
-## Mandatory Planned Endpoints (Phases 4–6)
+### Predictions, Leaderboards, Chat & Profile (Implemented in Phase 5)
+
+#### `GET /api/matches/:id/predictions`
+- Public aggregate counts (plus caller's own predictions when authenticated via `Authorization: Bearer <token>`).
+- Includes `isDemo`, `predictionDeadline`, `locked`, `scoringRules`, `summaries`, and `userPredictions`.
+
+#### `POST /api/matches/:id/predictions` *(Auth)*
+- Body: `{ "type": "MATCH_WINNER" | "TOSS_WINNER" | "FIRST_INNINGS_SCORE", "value": "..." | number }`.
+- One prediction per `(matchId, userId, type, cycle)`; edits allowed only before lock/deadline (`409 PREDICTIONS_LOCKED`).
+
+#### `POST /api/matches/:id/predictions/settle` *(Admin only)*
+- Body: `{ "outcome": "NORMAL" | "TIE" | "ABANDONED" | "NO_RESULT", "verified": true, "source": "official" | "simulator", "winnerCode?", "tossWinnerCode?", "firstInningsScore?" }`.
+- Rejects unverified results (`400`), rejects simulated results on real matches (`403`), prevents duplicate settlement (`409 ALREADY_SETTLED`), voids on tie/abandoned/no-result, invalidates Redis leaderboard caches, and broadcasts `prediction_settled` over WebSocket.
+
+#### `GET /api/matches/:id/leaderboard` & `GET /api/leaderboard?scope=global|weekly&limit=50`
+- Returns `{ "scope", "matchId?", "cached", "generatedAt", "entries": [{ "rank", "userId", "userName", "points", "wonCount", "lostCount", "totalPredictions", "accuracy" }] }`.
+
+#### `GET /api/users/me/profile` *(Auth)*
+- Returns `user`, `totalPoints`, `totalPredictions`, `wonCount`, `lostCount`, `voidCount`, `pendingCount`, `accuracy`, `globalRank`, `weeklyRank`, `achievements`, and `recentPredictions`.
+
+#### `GET /api/matches/:id/chat?limit=30&before=<iso>`
+- Returns paginated history `{ "messages": [...], "nextCursor", "hasMore" }`.
+
+#### `POST /api/matches/:id/chat` *(Auth)*
+- Request body: `{ "text": "...", "clientMessageId?": "..." }` (preserves exact mandatory `{ "text": "..." }` contract).
+- Rate limit: **5 messages / 10 seconds per user** (`429 RATE_LIMITED`).
+- Basic Phase 5 moderation: abusive/spam patterns rejected with **`422 MODERATION_REJECTED`** (AI moderation arrives in Phase 6).
+- Persists to MongoDB before broadcasting `type: "chat"` over WebSocket & Redis Pub/Sub.
+
+## Mandatory Planned Endpoints (Phase 6)
 
 | Method | Path | Auth / Role | Required Contract |
 |---|---|---|---|
-| `POST` | `/api/matches/:id/predictions` | Auth | Body `{ "innings", "over", "bucket" }`. 1-based `over`. Allowed buckets: `"0-5"`, `"6-10"`, `"11+"`. One prediction per fan per over. Locks when the over starts. Scoring: **10** exact, **3** adjacent, **0** otherwise |
-| `GET` | `/api/matches/:id/leaderboard` | Public | Ranked leaderboard by prediction points |
-| `POST` | `/api/matches/:id/chat` | Auth | Request body **exact** `{ "text": "..." }` (backend may map internally to `message`). Rate limit: **5 messages / 10 seconds per user** (`429`). AI moderation: abusive → **`422`**; both AI providers unavailable → **fail closed with `503`** (do not persist or broadcast) |
 | `POST` | `/api/matches/:id/ask` | Auth | Grounded strictly in verified stored MongoDB statistics. Public response **exact** `{ "answer": "..." }` |
 
 ## WebSocket Protocol (Implemented in Phase 4)

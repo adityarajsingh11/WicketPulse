@@ -8,13 +8,17 @@
 3. **Monotonic `seq` per match** that never resets across `"demo"` 5-over cycles, keeping `?since=<seq>` replay always consistent.
 4. **Database-enforced invariants** using unique compound indexes for duplicate prediction prevention, idempotent over settlement, and ball sequence uniqueness.
 
-## Implemented Collections (Phases 2–3)
+## Implemented Collections (Phases 2–5)
 
 | Collection | `_id` | Key Fields | Indexes |
 |---|---|---|---|
 | `users` | `ObjectId` | `name` (2–80), `email` (lowercase, trimmed), `passwordHash` (`select: false`, bcrypt), `role` (`"fan" \| "admin"`, default `"fan"`), `createdAt`, `updatedAt` | **Unique** `{ email: 1 }` |
-| `matches` | `String` (`"demo"`, slug, etc.) | `title`, `format` (`T5\|T20\|ODI\|CUSTOM`), `oversLimit` (1–50), `status` (`UPCOMING\|LIVE\|INNINGS_BREAK\|COMPLETED`), `venue`, `startTime`, `cycle`, `teams[2]`, `toss`, `currentInnings` (1\|2), `innings[]` (score, `runRate`, `requiredRunRate`, `extras`, `strikerId`/`nonStrikerId`/`bowlerId`, `battingCard[]`, `bowlingCard[]`, `fallOfWickets[]`), `seq` (monotonic), `version` (optimistic lock), `resultText`, `simulator` (`active`, `intervalMs`, `ownerInstanceId`, `leaseUntil`, `lastTickAt`), `createdBy`, timestamps | `{ status: 1 }`; `{ status: 1, startTime: -1 }` |
-| `ball_events` | `ObjectId` | `matchId` (String), `seq` (monotonic int), `cycle`, `innings` (1\|2), `over` (1-based), `ballInOver`, `isLegalDelivery`, `runsBat`, `runsExtra`, `extraType`, `runsTotal`, `wicket`, `score`, `batter`, `bowler`, `commentary`, `commentaryStatus` (`pending \| ready`), `commentarySource` (`gemini \| groq \| fallback \| null`), `isAiGenerated`, `ts` | **Unique** `{ matchId: 1, seq: 1 }`; Stats `{ matchId: 1, cycle: 1, innings: 1, over: 1, seq: 1 }` |
+| `matches` | `String` (`"demo"`, slug, etc.) | `title`, `format` (`T5\|T20\|ODI\|CUSTOM`), `oversLimit` (1–50), `status`, `venue`, `startTime`, `predictionDeadline`, `isDemo`, `cycle`, `teams[2]`, `toss`, `currentInnings` (1\|2), `innings[]`, `seq`, `version`, `resultText`, `simulator`, `createdBy`, timestamps | `{ status: 1 }`; `{ status: 1, startTime: -1 }` |
+| `ball_events` | `ObjectId` | `matchId`, `seq`, `cycle`, `innings`, `over` (1-based), `ballInOver`, `isLegalDelivery`, `runsBat`, `runsExtra`, `extraType`, `runsTotal`, `wicket`, `score`, `batter`, `bowler`, `commentary`, `commentaryStatus`, `commentarySource`, `isAiGenerated`, `ts` | **Unique** `{ matchId: 1, seq: 1 }`; `{ matchId: 1, cycle: 1, innings: 1, over: 1, seq: 1 }` |
+| `predictions` | `ObjectId` | `matchId`, `cycle`, `isDemo`, `userId`, `userName`, `type` (`MATCH_WINNER\|TOSS_WINNER\|FIRST_INNINGS_SCORE`), `value`, `status` (`PENDING\|WON\|LOST\|VOID`), `pointsAwarded`, `actualValue`, `settledAt`, timestamps | **Unique** `{ matchId: 1, userId: 1, type: 1, cycle: 1 }`; `{ matchId: 1, cycle: 1, status: 1 }`; `{ userId: 1, createdAt: -1 }`; `{ status: 1, settledAt: -1 }` |
+| `prediction_settlements` | `ObjectId` | `matchId`, `cycle`, `isDemo`, `outcome` (`NORMAL\|TIE\|ABANDONED\|NO_RESULT`), `verified`, `source` (`official\|simulator`), `winnerCode`, `tossWinnerCode`, `firstInningsScore`, counts, `totalPointsAwarded`, `settledBy`, `settledAt` | **Unique** `{ matchId: 1, cycle: 1 }` |
+| `chat_messages` | `ObjectId` | `matchId`, `userId`, `userName`, `role`, `text` (max 300), `clientMessageId`, `createdAt` | `{ matchId: 1, createdAt: -1 }`; Partial unique `{ matchId: 1, userId: 1, clientMessageId: 1 }` |
+| `user_achievements` | `ObjectId` | `userId`, `code`, `title`, `description`, `awardedAt` | **Unique** `{ userId: 1, code: 1 }` |
 
 **Admin Provisioning:** Public signup (`POST /api/auth/signup`) always writes `role: "fan"`. Admins are provisioned exclusively via the trusted script `npm --prefix server run seed:admin` using `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` from `server/.env`.
 

@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BallEvent, Match, WsConnectionStatus } from '@shared/types';
+import type {
+  BallEvent,
+  ChatMessage,
+  Match,
+  WsConnectionStatus,
+  WsPredictionSettledMessage
+} from '@shared/types';
 import { buildMatchWsUrl, parseWsServerMessage } from '../services/wsClient';
 
 const INITIAL_RETRY_MS = 500;
@@ -12,6 +18,8 @@ export interface UseMatchWebSocketOptions {
   getLastSeq: () => number;
   onConnected?: (match: Match, broadcastMode: 'redis_pubsub' | 'local_fallback') => void;
   onBall: (ball: BallEvent) => void;
+  onChatMessage?: (message: ChatMessage) => void;
+  onPredictionSettled?: (event: WsPredictionSettledMessage) => void;
   onReplayComplete?: (replayedCount: number, latestSeq: number) => void;
   onError?: (code: string, message: string) => void;
 }
@@ -35,6 +43,8 @@ export function useMatchWebSocket({
   getLastSeq,
   onConnected,
   onBall,
+  onChatMessage,
+  onPredictionSettled,
   onReplayComplete,
   onError
 }: UseMatchWebSocketOptions): UseMatchWebSocketResult {
@@ -43,8 +53,24 @@ export function useMatchWebSocket({
   const [lastError, setLastError] = useState<string | null>(null);
 
   // Keep latest callbacks in refs so socket isn't re-created on every render
-  const callbacksRef = useRef({ getLastSeq, onConnected, onBall, onReplayComplete, onError });
-  callbacksRef.current = { getLastSeq, onConnected, onBall, onReplayComplete, onError };
+  const callbacksRef = useRef({
+    getLastSeq,
+    onConnected,
+    onBall,
+    onChatMessage,
+    onPredictionSettled,
+    onReplayComplete,
+    onError
+  });
+  callbacksRef.current = {
+    getLastSeq,
+    onConnected,
+    onBall,
+    onChatMessage,
+    onPredictionSettled,
+    onReplayComplete,
+    onError
+  };
 
   useEffect(() => {
     if (!enabled || !matchId) {
@@ -132,6 +158,16 @@ export function useMatchWebSocket({
 
         if (msg.type === 'ball') {
           callbacksRef.current.onBall(msg);
+          return;
+        }
+
+        if (msg.type === 'chat') {
+          callbacksRef.current.onChatMessage?.(msg.message);
+          return;
+        }
+
+        if (msg.type === 'prediction_settled') {
+          callbacksRef.current.onPredictionSettled?.(msg);
           return;
         }
 

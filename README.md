@@ -4,7 +4,7 @@
 
 An AI-powered real-time cricket match centre built as a modular MERN monorepo.
 
-> **Current state:** Phase 4 (Real-time WebSocket System + Redis Pub/Sub) implemented on top of Phases 1–3. Predictions, chat moderation, and AI integrations are scheduled for Phases 5–6.
+> **Current state:** Phase 5 (Predictions & Fan Community) implemented on top of Phases 1–4. AI commentary, AI moderation, and Ask the Match are scheduled for Phase 6.
 
 ## Approved Stack
 

@@ -29,6 +29,8 @@ export interface IMatch {
   status: MatchStatus;
   venue: string;
   startTime: Date | null;
+  predictionDeadline: Date | null;
+  isDemo: boolean;
   cycle: number;
   teams: Team[];
   toss: TossInfo | null;
@@ -207,6 +209,15 @@ const matchSchema = new Schema<IMatch>(
       type: Date,
       default: null
     },
+    predictionDeadline: {
+      type: Date,
+      default: null
+    },
+    isDemo: {
+      type: Boolean,
+      required: true,
+      default: false
+    },
     cycle: {
       type: Number,
       required: true,
@@ -303,6 +314,10 @@ export function toPublicMatch(doc: MatchDocument): Match {
     status: plain.status,
     venue: plain.venue,
     startTime: plain.startTime ? new Date(plain.startTime).toISOString() : null,
+    predictionDeadline: plain.predictionDeadline
+      ? new Date(plain.predictionDeadline).toISOString()
+      : null,
+    isDemo: plain.isDemo ?? plain._id === 'demo',
     cycle: plain.cycle,
     teams: [
       {

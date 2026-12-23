@@ -61,7 +61,24 @@ Express + Node.js HTTP Server (Render)
 ### Frontend Streaming (`client/src/services/wsClient.ts`, `useMatchWebSocket.ts`)
 - `MatchCentrePage.tsx` uses REST only for initial loading, manual sync, and boundary scorecard refreshes; live ball updates arrive over native WebSocket with exponential-backoff reconnection (`500ms` → `15s` + jitter) and `since=<lastSeq>` recovery.
 
-## Planned Future Integrations (Phases 5–6)
+## Implemented Predictions & Fan Community Layer (Phase 5)
+
+### Predictions & Verified Settlement (`predictionService.ts`, `predictionConfig.ts`)
+- Supports `MATCH_WINNER` (25 pts), `TOSS_WINNER` (10 pts), and `FIRST_INNINGS_SCORE` (30 exact / 20 within ±5 / 10 within ±15).
+- One prediction per `(matchId, userId, type, cycle)` (unique compound index); editable only while unlocked before `predictionDeadline` / `startTime`.
+- **Demo vs real safety:** Real matches reject `source: "simulator"` settlement with `403 SIMULATED_RESULT_FORBIDDEN`; unverified results are rejected with `400 RESULT_NOT_VERIFIED`.
+- **Idempotent settlement:** `prediction_settlements` enforces unique `(matchId, cycle)` before awarding points. `TIE`, `ABANDONED`, and `NO_RESULT` safely settle predictions as `VOID` (0 points).
+
+### Leaderboards, Redis Caching & Achievements (`leaderboardService.ts`, `achievementService.ts`)
+- Global and weekly leaderboards aggregate settled predictions from MongoDB (permanent source of truth).
+- Cached in Redis (`wicketpulse:leaderboard:global`, `wicketpulse:leaderboard:weekly`, TTL `60s`) with automatic invalidation on settlement and graceful fallback to MongoDB when Redis is unavailable.
+- Achievement badges (`FIRST_PREDICTION`, `FIRST_WIN`, `FIVE_WINS`, `CENTURION`, `SHARPSHOOTER`, `CHAT_STARTER`) use unique `(userId, code)` upsert for zero duplicate awards.
+
+### Live Fan Chat (`chatService.ts`, `matchEventBus.ts`, `wsServer.ts`)
+- Match-specific chat persisted in `chat_messages` **before** publishing to Redis Pub/Sub channel `wicketpulse:match:<matchId>:chat` and local WebSocket rooms.
+- Enforces **5 messages / 10 seconds per user** (`429 RATE_LIMITED`), basic deterministic moderation (`422 MODERATION_REJECTED`; full AI moderation deferred to Phase 6), duplicate suppression via `clientMessageId` and rapid-repeat window, and cursor-paginated history.
+
+## Planned Future Integrations (Phase 6)
 
 ### AI Orchestrator (Phase 6)
 - **Primary:** Google Gemini (`@google/genai`, free tier).

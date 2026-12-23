@@ -11,10 +11,12 @@ import {
   WifiOff
 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
-import type { BallEvent, InningsSummary, Match, WsConnectionStatus } from '@shared/types';
+import type { BallEvent, ChatMessage, InningsSummary, Match, WsConnectionStatus } from '@shared/types';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
+import { MatchChatPanel } from '../components/MatchChatPanel';
+import { MatchPredictionsPanel } from '../components/MatchPredictionsPanel';
 import { useAuth } from '../context/AuthContext';
 import { useMatchWebSocket } from '../hooks/useMatchWebSocket';
 import { isNormalizedApiError } from '../services/apiClient';
@@ -223,7 +225,9 @@ export function MatchCentrePage() {
   const [balls, setBalls] = useState<BallEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'feed' | 'scorecard'>('feed');
+  const [activeTab, setActiveTab] = useState<'feed' | 'scorecard' | 'predictions' | 'chat'>('feed');
+  const [liveChatMessages, setLiveChatMessages] = useState<ChatMessage[]>([]);
+  const [predictionRefreshSignal, setPredictionRefreshSignal] = useState(0);
   const [simBusy, setSimBusy] = useState(false);
   const [simError, setSimError] = useState<string | null>(null);
 
@@ -348,6 +352,12 @@ export function MatchCentrePage() {
       setMatch(snapshot);
     },
     onBall: handleWsBall,
+    onChatMessage: (chatMsg) => {
+      setLiveChatMessages((prev) => [...prev.slice(-99), chatMsg]);
+    },
+    onPredictionSettled: () => {
+      setPredictionRefreshSignal((n) => n + 1);
+    },
     onReplayComplete: (replayedCount) => {
       if (replayedCount > 0) {
         void refreshMatchSnapshot();
@@ -628,29 +638,28 @@ export function MatchCentrePage() {
       )}
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-pitch-700/70">
-        <button
-          type="button"
-          onClick={() => setActiveTab('feed')}
-          className={`border-b-2 px-4 py-2 text-sm font-medium transition ${
-            activeTab === 'feed'
-              ? 'border-pulse-400 text-pulse-400'
-              : 'border-transparent text-zinc-400 hover:text-zinc-100'
-          }`}
-        >
-          Live Ball Feed ({balls.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('scorecard')}
-          className={`border-b-2 px-4 py-2 text-sm font-medium transition ${
-            activeTab === 'scorecard'
-              ? 'border-pulse-400 text-pulse-400'
-              : 'border-transparent text-zinc-400 hover:text-zinc-100'
-          }`}
-        >
-          Scorecard
-        </button>
+      <div className="flex flex-wrap items-center gap-1 border-b border-pitch-700/70">
+        {(
+          [
+            { key: 'feed', label: `Live Ball Feed (${balls.length})` },
+            { key: 'scorecard', label: 'Scorecard' },
+            { key: 'predictions', label: 'Predictions' },
+            { key: 'chat', label: 'Live Chat' }
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setActiveTab(tab.key)}
+            className={`border-b-2 px-4 py-2 text-sm font-medium transition ${
+              activeTab === tab.key
+                ? 'border-pulse-400 text-pulse-400'
+                : 'border-transparent text-zinc-400 hover:text-zinc-100'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {activeTab === 'feed' ? (
@@ -692,7 +701,7 @@ export function MatchCentrePage() {
             })
           )}
         </section>
-      ) : (
+      ) : activeTab === 'scorecard' ? (
         <section className="surface-card space-y-8 p-6">
           {match.innings.length === 0 ? (
             <EmptyState
@@ -703,6 +712,10 @@ export function MatchCentrePage() {
             match.innings.map((inn) => <ScorecardTable key={inn.number} innings={inn} />)
           )}
         </section>
+      ) : activeTab === 'predictions' ? (
+        <MatchPredictionsPanel match={match} refreshSignal={predictionRefreshSignal} />
+      ) : (
+        <MatchChatPanel matchId={match.id} incomingMessages={liveChatMessages} />
       )}
     </div>
   );

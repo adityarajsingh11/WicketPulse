@@ -7,7 +7,13 @@ import type { AppEnv } from '../config/env.js';
 import { BallEventModel, toPublicBallEvent } from '../models/BallEvent.js';
 import { MatchModel, toPublicMatch } from '../models/Match.js';
 import { UserModel } from '../models/User.js';
-import { type MatchBallListener, matchEventBus, type MatchEventBus } from '../services/matchEventBus.js';
+import {
+  type MatchBallListener,
+  type MatchChatListener,
+  matchEventBus,
+  type MatchEventBus,
+  type MatchSettledListener
+} from '../services/matchEventBus.js';
 import {
   createWsError,
   parseClientMessage,
@@ -30,6 +36,8 @@ interface ConnectionRecord {
   socket: ManagedSocket;
   matchId: string;
   listener: MatchBallListener;
+  chatListener: MatchChatListener;
+  settledListener: MatchSettledListener;
   cleanupDone: boolean;
 }
 
@@ -321,10 +329,27 @@ export class WicketPulseWsServer {
       void sendLiveBall(ball);
     };
 
+    const chatListener: MatchChatListener = (chatMessage) => {
+      if (connState.phase === 'CLOSED' || socket.readyState !== WebSocket.OPEN) return;
+      this.sendJson(socket, {
+        type: 'chat',
+        matchId,
+        message: chatMessage,
+        ts: new Date().toISOString()
+      });
+    };
+
+    const settledListener: MatchSettledListener = (settledEvent) => {
+      if (connState.phase === 'CLOSED' || socket.readyState !== WebSocket.OPEN) return;
+      this.sendJson(socket, settledEvent);
+    };
+
     const record: ConnectionRecord = {
       socket,
       matchId,
       listener,
+      chatListener,
+      settledListener,
       cleanupDone: false
     };
 
@@ -354,7 +379,11 @@ export class WicketPulseWsServer {
     });
 
     // CRITICAL: Subscribe to event bus BEFORE querying MongoDB so no event slips between replay and live
-    await this.eventBus.subscribe(matchId, listener);
+    await Promise.all([
+      this.eventBus.subscribe(matchId, listener),
+      this.eventBus.subscribeChat(matchId, chatListener)
+    ]);
+    this.eventBus.subscribeSettled(matchId, settledListener);
 
     if (socket.readyState !== WebSocket.OPEN) {
       connState.phase = 'CLOSED';
@@ -468,7 +497,11 @@ export class WicketPulseWsServer {
       this.matchCounts.set(record.matchId, currentCount - 1);
     }
 
-    await this.eventBus.unsubscribe(record.matchId, record.listener);
+    this.eventBus.unsubscribeSettled(record.matchId, record.settledListener);
+    await Promise.all([
+      this.eventBus.unsubscribe(record.matchId, record.listener),
+      this.eventBus.unsubscribeChat(record.matchId, record.chatListener)
+    ]);
   }
 
   public async close(): Promise<void> {

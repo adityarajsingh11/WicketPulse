@@ -9,20 +9,33 @@ import {
   simulateMatchHandler,
   updateMatchHandler
 } from '../controllers/matchController.js';
+import {
+  getMatchChatHandler,
+  getMatchLeaderboardHandler,
+  getMatchPredictionsHandler,
+  postMatchChatHandler,
+  settlePredictionsHandler,
+  submitPredictionHandler
+} from '../controllers/communityController.js';
 import { createAuthMiddleware } from '../middleware/auth.js';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate.js';
 import {
   ballsQuerySchema,
+  chatHistoryQuerySchema,
+  chatMessageBodySchema,
   createMatchSchema,
+  leaderboardQuerySchema,
   listMatchesQuerySchema,
   matchIdParamSchema,
+  settlePredictionsSchema,
   simulateBodySchema,
+  submitPredictionSchema,
   updateMatchSchema
 } from '../utils/validation.js';
 
 export function createMatchRouter(env: AppEnv): Router {
   const router = Router();
-  const { requireAuth, requireAdmin } = createAuthMiddleware(env);
+  const { requireAuth, optionalAuth, requireAdmin } = createAuthMiddleware(env);
 
   // Public match & ball reads
   router.get('/', validateQuery(listMatchesQuerySchema), getMatches);
@@ -32,6 +45,48 @@ export function createMatchRouter(env: AppEnv): Router {
     validateParams(matchIdParamSchema),
     validateQuery(ballsQuerySchema),
     getMatchBalls
+  );
+
+  // Phase 5: Predictions, match leaderboard & live chat
+  router.get(
+    '/:id/predictions',
+    optionalAuth,
+    validateParams(matchIdParamSchema),
+    getMatchPredictionsHandler
+  );
+  router.post(
+    '/:id/predictions',
+    requireAuth,
+    validateParams(matchIdParamSchema),
+    validateBody(submitPredictionSchema),
+    submitPredictionHandler
+  );
+  router.post(
+    '/:id/predictions/settle',
+    requireAuth,
+    requireAdmin,
+    validateParams(matchIdParamSchema),
+    validateBody(settlePredictionsSchema),
+    settlePredictionsHandler
+  );
+  router.get(
+    '/:id/leaderboard',
+    validateParams(matchIdParamSchema),
+    validateQuery(leaderboardQuerySchema),
+    getMatchLeaderboardHandler
+  );
+  router.get(
+    '/:id/chat',
+    validateParams(matchIdParamSchema),
+    validateQuery(chatHistoryQuerySchema),
+    getMatchChatHandler
+  );
+  router.post(
+    '/:id/chat',
+    requireAuth,
+    validateParams(matchIdParamSchema),
+    validateBody(chatMessageBodySchema),
+    postMatchChatHandler
   );
 
   // Admin-only match management & simulator control

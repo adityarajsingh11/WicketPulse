@@ -34,6 +34,8 @@ export function parseWsServerMessage(rawData: string): WsServerMessage | null {
     msg.type === 'connected' ||
     msg.type === 'ball' ||
     msg.type === 'replay_complete' ||
+    msg.type === 'chat' ||
+    msg.type === 'prediction_settled' ||
     msg.type === 'error' ||
     msg.type === 'pong'
   ) {

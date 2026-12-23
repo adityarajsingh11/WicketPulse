@@ -12,6 +12,7 @@ interface NavItem {
 const navItems: readonly NavItem[] = [
   { to: '/', label: 'Overview', end: true },
   { to: '/matches', label: 'Matches' },
+  { to: '/leaderboard', label: 'Leaderboard' },
   { to: '/status', label: 'Status' }
 ];
 
@@ -69,9 +70,12 @@ export function MainLayout() {
 
             {isAuthenticated && user ? (
               <div className="flex items-center gap-2">
-                <span className="hidden rounded-full border border-pitch-700 bg-pitch-900 px-2.5 py-1 text-xs text-zinc-300 sm:inline-block">
+                <NavLink
+                  to="/profile"
+                  className="hidden rounded-full border border-pitch-700 bg-pitch-900 px-2.5 py-1 text-xs text-zinc-300 transition hover:border-pulse-400/50 hover:text-zinc-100 sm:inline-block"
+                >
                   {user.name} · <span className="text-pulse-400">{user.role}</span>
-                </span>
+                </NavLink>
                 <button
                   type="button"
                   onClick={logout}

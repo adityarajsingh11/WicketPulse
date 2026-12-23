@@ -26,6 +26,7 @@ function extractBearerToken(headerValue: string | undefined): string | null {
 
 export interface AuthMiddleware {
   requireAuth: RequestHandler;
+  optionalAuth: RequestHandler;
   requireRole: (...roles: UserRole[]) => RequestHandler;
   requireAdmin: RequestHandler;
 }
@@ -103,8 +104,35 @@ export function createAuthMiddleware(env: AppEnv): AuthMiddleware {
     };
   };
 
+  const optionalAuth: RequestHandler = asyncHandler(async (req, _res, next) => {
+    const token = extractBearerToken(req.headers.authorization);
+    if (!token || !env.jwtSecret) {
+      next();
+      return;
+    }
+
+    try {
+      const verified = jwt.verify(token, env.jwtSecret);
+      if (
+        typeof verified === 'object' &&
+        verified !== null &&
+        typeof verified.sub === 'string' &&
+        mongoose.Types.ObjectId.isValid(verified.sub)
+      ) {
+        const userDoc = await UserModel.findById(verified.sub);
+        if (userDoc) {
+          req.user = toPublicUser(userDoc);
+        }
+      }
+    } catch {
+      // Optional auth ignores invalid/expired tokens and proceeds as guest
+    }
+    next();
+  });
+
   return {
     requireAuth,
+    optionalAuth,
     requireRole,
     requireAdmin: requireRole('admin')
   };

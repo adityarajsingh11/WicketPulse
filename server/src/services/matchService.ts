@@ -62,6 +62,8 @@ export async function createMatch(input: CreateMatchBody, createdByUserId?: stri
     status: input.status,
     venue: input.venue,
     startTime: input.startTime ? new Date(input.startTime) : null,
+    predictionDeadline: input.predictionDeadline ? new Date(input.predictionDeadline) : null,
+    isDemo: input.isDemo ?? id === 'demo',
     cycle: 1,
     teams: [teamA, teamB],
     toss: input.toss ?? null,
@@ -92,6 +94,12 @@ export async function updateMatch(id: string, input: UpdateMatchBody): Promise<M
   if (input.venue !== undefined) doc.venue = input.venue;
   if (input.startTime !== undefined) {
     doc.startTime = input.startTime ? new Date(input.startTime) : null;
+  }
+  if (input.predictionDeadline !== undefined) {
+    doc.predictionDeadline = input.predictionDeadline ? new Date(input.predictionDeadline) : null;
+  }
+  if (input.isDemo !== undefined) {
+    doc.isDemo = input.isDemo;
   }
   if (input.teams !== undefined) {
     doc.teams = [input.teams[0], input.teams[1]];

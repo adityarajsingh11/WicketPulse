@@ -129,6 +129,8 @@ export interface Match {
   status: MatchStatus;
   venue?: string;
   startTime?: string | null;
+  predictionDeadline?: string | null;
+  isDemo?: boolean;
   cycle: number;
   teams: [Team, Team];
   toss?: TossInfo | null;
@@ -162,6 +164,8 @@ export interface CreateMatchInput {
   status?: MatchStatus;
   venue?: string;
   startTime?: string | null;
+  predictionDeadline?: string | null;
+  isDemo?: boolean;
   teams: [Team, Team];
   toss?: TossInfo | null;
   currentInnings?: 1 | 2;
@@ -176,6 +180,8 @@ export interface UpdateMatchInput {
   status?: MatchStatus;
   venue?: string;
   startTime?: string | null;
+  predictionDeadline?: string | null;
+  isDemo?: boolean;
   teams?: [Team, Team];
   toss?: TossInfo | null;
   currentInnings?: 1 | 2;
@@ -246,33 +252,82 @@ export interface BallsResponse {
   balls: BallEvent[];
 }
 
-/* -------------------- Predictions & Leaderboard -------------------- */
+/* -------------------- Predictions & Leaderboard (Phase 5) -------------------- */
 
-export type PredictionBucket = '0-5' | '6-10' | '11+';
+export type PredictionType = 'MATCH_WINNER' | 'TOSS_WINNER' | 'FIRST_INNINGS_SCORE';
 
-export type PredictionOutcome = 'PENDING' | 'EXACT' | 'ADJACENT' | 'MISS';
+export type PredictionStatus = 'PENDING' | 'WON' | 'LOST' | 'VOID';
 
-export interface PredictionRequest {
-  innings: 1 | 2;
-  /** 1-based over number */
-  over: number;
-  bucket: PredictionBucket;
+export type MatchOutcomeType = 'NORMAL' | 'TIE' | 'ABANDONED' | 'NO_RESULT';
+
+export type LeaderboardScope = 'global' | 'weekly';
+
+export interface ScoringRulesConfig {
+  matchWinnerPoints: number;
+  tossWinnerPoints: number;
+  scoreExactPoints: number;
+  scoreWithin5Points: number;
+  scoreWithin15Points: number;
 }
 
-export interface Prediction {
+export interface MatchPrediction {
   id: string;
   matchId: string;
   cycle: number;
-  innings: 1 | 2;
-  over: number;
+  isDemo: boolean;
   userId: string;
-  bucket: PredictionBucket;
-  actualRuns?: number | null;
-  actualBucket?: PredictionBucket | null;
-  pointsAwarded?: 0 | 3 | 10 | null;
-  outcome: PredictionOutcome;
+  userName: string;
+  type: PredictionType;
+  value: string;
+  status: PredictionStatus;
+  pointsAwarded: number;
+  actualValue: string | null;
+  settledAt: string | null;
   createdAt: string;
-  settledAt?: string | null;
+  updatedAt: string;
+}
+
+export interface SubmitPredictionRequest {
+  type: PredictionType;
+  value: string | number;
+}
+
+export interface PredictionTypeSummary {
+  type: PredictionType;
+  totalCount: number;
+  countsByValue: Record<string, number>;
+}
+
+export interface MatchPredictionsResponse {
+  matchId: string;
+  cycle: number;
+  isDemo: boolean;
+  predictionDeadline: string | null;
+  locked: boolean;
+  scoringRules: ScoringRulesConfig;
+  summaries: PredictionTypeSummary[];
+  userPredictions: MatchPrediction[];
+}
+
+export interface SettlePredictionsRequest {
+  outcome: MatchOutcomeType;
+  verified: boolean;
+  source?: 'official' | 'simulator';
+  winnerCode?: string;
+  tossWinnerCode?: string;
+  firstInningsScore?: number;
+}
+
+export interface SettlePredictionsResponse {
+  matchId: string;
+  cycle: number;
+  outcome: MatchOutcomeType;
+  settledCount: number;
+  wonCount: number;
+  lostCount: number;
+  voidCount: number;
+  totalPointsAwarded: number;
+  settledAt: string;
 }
 
 export interface LeaderboardEntry {
@@ -280,16 +335,79 @@ export interface LeaderboardEntry {
   userId: string;
   userName: string;
   points: number;
-  exactCount: number;
-  adjacentCount: number;
+  wonCount: number;
+  lostCount: number;
   totalPredictions: number;
+  accuracy: number;
+}
+
+export interface LeaderboardResponse {
+  scope: LeaderboardScope;
+  matchId?: string;
+  cached: boolean;
+  generatedAt: string;
+  entries: LeaderboardEntry[];
+}
+
+/* -------------------- Gamification & Profile (Phase 5) -------------------- */
+
+export type AchievementCode =
+  | 'FIRST_PREDICTION'
+  | 'FIRST_WIN'
+  | 'FIVE_WINS'
+  | 'CENTURION'
+  | 'SHARPSHOOTER'
+  | 'CHAT_STARTER';
+
+export interface AchievementBadge {
+  code: AchievementCode;
+  title: string;
+  description: string;
+  awardedAt: string;
+}
+
+export interface UserProfileStats {
+  user: User;
+  totalPoints: number;
+  totalPredictions: number;
+  wonCount: number;
+  lostCount: number;
+  voidCount: number;
+  pendingCount: number;
+  accuracy: number;
+  globalRank: number | null;
+  weeklyRank: number | null;
+  achievements: AchievementBadge[];
+  recentPredictions: MatchPrediction[];
 }
 
 /* -------------------- Chat & Ask the Match -------------------- */
 
+export interface ChatMessage {
+  id: string;
+  matchId: string;
+  userId: string;
+  userName: string;
+  role: UserRole;
+  text: string;
+  clientMessageId?: string | null;
+  createdAt: string;
+}
+
 /** Mandatory request body for POST /api/matches/:id/chat */
 export interface ChatRequest {
   text: string;
+  clientMessageId?: string;
+}
+
+export interface ChatHistoryResponse {
+  messages: ChatMessage[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export interface ChatPostResponse {
+  message: ChatMessage;
 }
 
 export interface AskRequest {
@@ -376,10 +494,28 @@ export interface WsPongMessage {
   ts: string;
 }
 
+export interface WsChatMessage {
+  type: 'chat';
+  matchId: string;
+  message: ChatMessage;
+  ts: string;
+}
+
+export interface WsPredictionSettledMessage {
+  type: 'prediction_settled';
+  matchId: string;
+  cycle: number;
+  outcome: MatchOutcomeType;
+  settledCount: number;
+  ts: string;
+}
+
 export type WsServerMessage =
   | WsConnectedMessage
   | BallEvent
   | WsReplayCompleteMessage
+  | WsChatMessage
+  | WsPredictionSettledMessage
   | WsErrorMessage
   | WsPongMessage;
 
@@ -396,6 +532,14 @@ export interface MatchEventEnvelope {
   seq: number;
   event: BallEvent;
   match?: Match;
+  publishedAt: string;
+}
+
+export interface ChatEventEnvelope {
+  eventId: string;
+  originInstanceId: string;
+  matchId: string;
+  message: ChatMessage;
   publishedAt: string;
 }
 

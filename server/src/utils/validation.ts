@@ -102,6 +102,12 @@ export const createMatchSchema = z
     status: matchStatusSchema.default('UPCOMING'),
     venue: z.string().trim().max(120).default(''),
     startTime: z.string().datetime({ message: 'startTime must be a valid ISO-8601 datetime' }).nullable().optional(),
+    predictionDeadline: z
+      .string()
+      .datetime({ message: 'predictionDeadline must be a valid ISO-8601 datetime' })
+      .nullable()
+      .optional(),
+    isDemo: z.boolean().optional(),
     teams: z.tuple([teamSchema, teamSchema]),
     toss: tossSchema.nullable().optional(),
     currentInnings: z.union([z.literal(1), z.literal(2)]).default(1),
@@ -134,6 +140,12 @@ export const updateMatchSchema = z
     status: matchStatusSchema.optional(),
     venue: z.string().trim().max(120).optional(),
     startTime: z.string().datetime({ message: 'startTime must be a valid ISO-8601 datetime' }).nullable().optional(),
+    predictionDeadline: z
+      .string()
+      .datetime({ message: 'predictionDeadline must be a valid ISO-8601 datetime' })
+      .nullable()
+      .optional(),
+    isDemo: z.boolean().optional(),
     teams: z.tuple([teamSchema, teamSchema]).optional(),
     toss: tossSchema.nullable().optional(),
     currentInnings: z.union([z.literal(1), z.literal(2)]).optional(),
@@ -200,3 +212,65 @@ export const simulateBodySchema = z
   .default({ action: 'step', count: 1 });
 
 export type SimulateBody = z.infer<typeof simulateBodySchema>;
+
+/* -------------------- Phase 5: Predictions, Leaderboard & Chat Schemas -------------------- */
+
+export const predictionTypeSchema = z.enum([
+  'MATCH_WINNER',
+  'TOSS_WINNER',
+  'FIRST_INNINGS_SCORE'
+]);
+
+export const submitPredictionSchema = z.object({
+  type: predictionTypeSchema,
+  value: z.union([z.string().trim().min(1).max(40), z.number().int().min(0).max(600)])
+});
+
+export type SubmitPredictionBody = z.infer<typeof submitPredictionSchema>;
+
+export const settlePredictionsSchema = z.object({
+  outcome: z.enum(['NORMAL', 'TIE', 'ABANDONED', 'NO_RESULT']),
+  verified: z.boolean(),
+  source: z.enum(['official', 'simulator']).default('official'),
+  winnerCode: z.string().trim().min(2).max(6).toUpperCase().optional(),
+  tossWinnerCode: z.string().trim().min(2).max(6).toUpperCase().optional(),
+  firstInningsScore: z.number().int().min(0).max(600).optional()
+});
+
+export type SettlePredictionsBody = z.infer<typeof settlePredictionsSchema>;
+
+export const leaderboardQuerySchema = z.object({
+  scope: z.enum(['global', 'weekly']).default('global'),
+  limit: z
+    .string()
+    .optional()
+    .transform((val) => (val === undefined || val === '' ? 50 : Number(val)))
+    .refine((val) => Number.isInteger(val) && val >= 1 && val <= 100, {
+      message: 'Query parameter "limit" must be an integer between 1 and 100'
+    })
+});
+
+export const chatMessageBodySchema = z.object({
+  text: z
+    .string({ required_error: 'Message text is required' })
+    .trim()
+    .min(1, 'Message cannot be empty')
+    .max(300, 'Message must be at most 300 characters'),
+  clientMessageId: z.string().trim().min(1).max(64).optional()
+});
+
+export type ChatMessageBody = z.infer<typeof chatMessageBodySchema>;
+
+export const chatHistoryQuerySchema = z.object({
+  limit: z
+    .string()
+    .optional()
+    .transform((val) => (val === undefined || val === '' ? 30 : Number(val)))
+    .refine((val) => Number.isInteger(val) && val >= 1 && val <= 100, {
+      message: 'Query parameter "limit" must be an integer between 1 and 100'
+    }),
+  before: z
+    .string()
+    .datetime({ message: 'Query parameter "before" must be a valid ISO-8601 datetime' })
+    .optional()
+});

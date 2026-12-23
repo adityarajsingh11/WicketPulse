@@ -1,11 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import type { BallEvent, Match, MatchEventEnvelope, RedisStatus } from '@shared/types';
+import { z } from 'zod';
+import type {
+  BallEvent,
+  ChatEventEnvelope,
+  ChatMessage,
+  Match,
+  MatchEventEnvelope,
+  MatchOutcomeType,
+  RedisStatus,
+  WsPredictionSettledMessage
+} from '@shared/types';
 import {
   extractMatchIdFromChannel,
+  extractMatchIdFromChatChannel,
   getMatchChannel,
+  getMatchChatChannel,
   type PubSubTransport
 } from '../config/redis.js';
-import { z } from 'zod';
 
 const DEDUPE_CACHE_LIMIT_PER_MATCH = 200;
 
@@ -51,21 +62,47 @@ const matchEventEnvelopeSchema = z.object({
   publishedAt: z.string()
 });
 
+const chatEventEnvelopeSchema = z.object({
+  eventId: z.string().min(1),
+  originInstanceId: z.string().min(1),
+  matchId: z.string().min(1),
+  message: z.object({
+    id: z.string().min(1),
+    matchId: z.string().min(1),
+    userId: z.string().min(1),
+    userName: z.string().min(1),
+    role: z.enum(['fan', 'admin']),
+    text: z.string().min(1),
+    clientMessageId: z.string().nullable().optional(),
+    createdAt: z.string()
+  }),
+  publishedAt: z.string()
+});
+
 export type MatchBallListener = (event: BallEvent) => void;
+export type MatchChatListener = (message: ChatMessage) => void;
+export type MatchSettledListener = (event: WsPredictionSettledMessage) => void;
 
 /**
- * Coordinates match ball-event fan-out across Redis Pub/Sub (multi-instance)
- * and local in-process WebSocket rooms (single-instance fallback when Redis is unavailable).
- * Deduplicates by `(matchId, seq)` so duplicate deliveries never reach listeners.
+ * Coordinates match ball-event, live chat, and prediction settlement fan-out across
+ * Redis Pub/Sub (multi-instance) and local in-process WebSocket rooms (single-instance fallback).
+ * Deduplicates balls by `(matchId, seq)` and chat messages by `(matchId, message.id)`.
  */
 export class MatchEventBus {
   public readonly instanceId: string;
   private transport: PubSubTransport | null = null;
   private readonly listeners = new Map<string, Set<MatchBallListener>>();
+  private readonly chatListeners = new Map<string, Set<MatchChatListener>>();
+  private readonly settledListeners = new Map<string, Set<MatchSettledListener>>();
   private readonly recentSeqs = new Map<string, Set<number>>();
+  private readonly recentChatIds = new Map<string, Set<string>>();
 
   constructor(instanceId: string = `wp-${randomUUID()}`) {
     this.instanceId = instanceId;
+  }
+
+  public getTransport(): PubSubTransport | null {
+    return this.transport;
   }
 
   public attachTransport(transport: PubSubTransport | null): void {
@@ -73,30 +110,63 @@ export class MatchEventBus {
     if (!transport) return;
 
     transport.onMessage((channel, rawMessage) => {
-      const matchId = extractMatchIdFromChannel(channel);
-      if (!matchId) return;
-
-      let parsedJson: unknown;
-      try {
-        parsedJson = JSON.parse(rawMessage);
-      } catch {
-        console.warn(`[EVENT_BUS] Ignoring malformed JSON on channel "${channel}".`);
+      const ballMatchId = extractMatchIdFromChannel(channel);
+      if (ballMatchId) {
+        this.handleIncomingBallMessage(channel, ballMatchId, rawMessage);
         return;
       }
 
-      const validated = matchEventEnvelopeSchema.safeParse(parsedJson);
-      if (!validated.success) {
-        console.warn(`[EVENT_BUS] Ignoring invalid event envelope on channel "${channel}".`);
-        return;
+      const chatMatchId = extractMatchIdFromChatChannel(channel);
+      if (chatMatchId) {
+        this.handleIncomingChatMessage(channel, chatMatchId, rawMessage);
       }
-
-      const envelope = validated.data;
-      if (envelope.matchId !== matchId || envelope.event.matchId !== matchId) {
-        return;
-      }
-
-      this.dispatchLocal(envelope.matchId, envelope.event);
     });
+  }
+
+  private handleIncomingBallMessage(channel: string, matchId: string, rawMessage: string): void {
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(rawMessage);
+    } catch {
+      console.warn(`[EVENT_BUS] Ignoring malformed JSON on channel "${channel}".`);
+      return;
+    }
+
+    const validated = matchEventEnvelopeSchema.safeParse(parsedJson);
+    if (!validated.success) {
+      console.warn(`[EVENT_BUS] Ignoring invalid event envelope on channel "${channel}".`);
+      return;
+    }
+
+    const envelope = validated.data;
+    if (envelope.matchId !== matchId || envelope.event.matchId !== matchId) {
+      return;
+    }
+
+    this.dispatchLocal(envelope.matchId, envelope.event);
+  }
+
+  private handleIncomingChatMessage(channel: string, matchId: string, rawMessage: string): void {
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(rawMessage);
+    } catch {
+      console.warn(`[EVENT_BUS] Ignoring malformed chat JSON on channel "${channel}".`);
+      return;
+    }
+
+    const validated = chatEventEnvelopeSchema.safeParse(parsedJson);
+    if (!validated.success) {
+      console.warn(`[EVENT_BUS] Ignoring invalid chat envelope on channel "${channel}".`);
+      return;
+    }
+
+    const envelope = validated.data;
+    if (envelope.matchId !== matchId || envelope.message.matchId !== matchId) {
+      return;
+    }
+
+    this.dispatchLocalChat(envelope.matchId, envelope.message);
   }
 
   public getBroadcastMode(): 'redis_pubsub' | 'local_fallback' {
@@ -117,18 +187,22 @@ export class MatchEventBus {
     return this.transport.getStatus();
   }
 
-  private markSeenAndCheckDuplicate(matchId: string, seq: number): boolean {
-    let seen = this.recentSeqs.get(matchId);
+  private markSeenAndCheckDuplicate<T>(
+    cacheMap: Map<string, Set<T>>,
+    matchId: string,
+    key: T
+  ): boolean {
+    let seen = cacheMap.get(matchId);
     if (!seen) {
-      seen = new Set<number>();
-      this.recentSeqs.set(matchId, seen);
+      seen = new Set<T>();
+      cacheMap.set(matchId, seen);
     }
 
-    if (seen.has(seq)) {
+    if (seen.has(key)) {
       return true;
     }
 
-    seen.add(seq);
+    seen.add(key);
     if (seen.size > DEDUPE_CACHE_LIMIT_PER_MATCH) {
       const oldest = seen.values().next().value;
       if (oldest !== undefined) {
@@ -139,14 +213,12 @@ export class MatchEventBus {
   }
 
   private dispatchLocal(matchId: string, event: BallEvent): void {
-    if (this.markSeenAndCheckDuplicate(matchId, event.seq)) {
+    if (this.markSeenAndCheckDuplicate(this.recentSeqs, matchId, event.seq)) {
       return;
     }
 
     const room = this.listeners.get(matchId);
-    if (!room || room.size === 0) {
-      return;
-    }
+    if (!room || room.size === 0) return;
 
     for (const listener of room) {
       try {
@@ -154,6 +226,24 @@ export class MatchEventBus {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[EVENT_BUS] Listener error for match "${matchId}": ${message}`);
+      }
+    }
+  }
+
+  private dispatchLocalChat(matchId: string, chatMessage: ChatMessage): void {
+    if (this.markSeenAndCheckDuplicate(this.recentChatIds, matchId, chatMessage.id)) {
+      return;
+    }
+
+    const room = this.chatListeners.get(matchId);
+    if (!room || room.size === 0) return;
+
+    for (const listener of room) {
+      try {
+        listener(chatMessage);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`[EVENT_BUS] Chat listener error for match "${matchId}": ${message}`);
       }
     }
   }
@@ -185,11 +275,59 @@ export class MatchEventBus {
     }
   }
 
+  public async subscribeChat(matchId: string, listener: MatchChatListener): Promise<void> {
+    let room = this.chatListeners.get(matchId);
+    const isFirstListener = !room || room.size === 0;
+    if (!room) {
+      room = new Set<MatchChatListener>();
+      this.chatListeners.set(matchId, room);
+    }
+    room.add(listener);
+
+    if (isFirstListener && this.transport) {
+      await this.transport.subscribe(getMatchChatChannel(matchId));
+    }
+  }
+
+  public async unsubscribeChat(matchId: string, listener: MatchChatListener): Promise<void> {
+    const room = this.chatListeners.get(matchId);
+    if (!room) return;
+
+    room.delete(listener);
+    if (room.size === 0) {
+      this.chatListeners.delete(matchId);
+      if (this.transport) {
+        await this.transport.unsubscribe(getMatchChatChannel(matchId));
+      }
+    }
+  }
+
+  public subscribeSettled(matchId: string, listener: MatchSettledListener): void {
+    let room = this.settledListeners.get(matchId);
+    if (!room) {
+      room = new Set<MatchSettledListener>();
+      this.settledListeners.set(matchId, room);
+    }
+    room.add(listener);
+  }
+
+  public unsubscribeSettled(matchId: string, listener: MatchSettledListener): void {
+    const room = this.settledListeners.get(matchId);
+    if (!room) return;
+    room.delete(listener);
+    if (room.size === 0) {
+      this.settledListeners.delete(matchId);
+    }
+  }
+
   /**
    * Publishes a persisted BallEvent to Redis Pub/Sub when available,
    * and ALWAYS ensures local WebSocket clients receive it safely with deduplication.
    */
-  public async publishBallEvent(event: BallEvent, match?: Match): Promise<'redis_pubsub' | 'local_fallback'> {
+  public async publishBallEvent(
+    event: BallEvent,
+    match?: Match
+  ): Promise<'redis_pubsub' | 'local_fallback'> {
     const envelope: MatchEventEnvelope = {
       eventId: `${event.matchId}:${event.seq}`,
       originInstanceId: this.instanceId,
@@ -207,16 +345,69 @@ export class MatchEventBus {
       publishedToRedis = await this.transport.publish(channel, JSON.stringify(envelope));
     }
 
-    // Deliver locally as well (deduped by (matchId, seq) if Redis echoes back to this instance)
-    // and guarantees immediate delivery in single-instance fallback mode when Redis is down.
     this.dispatchLocal(event.matchId, event);
-
     return publishedToRedis ? 'redis_pubsub' : 'local_fallback';
+  }
+
+  /**
+   * Publishes a persisted ChatMessage to Redis Pub/Sub + local WebSocket room with deduplication.
+   */
+  public async publishChatMessage(
+    message: ChatMessage
+  ): Promise<'redis_pubsub' | 'local_fallback'> {
+    const envelope: ChatEventEnvelope = {
+      eventId: `${message.matchId}:chat:${message.id}`,
+      originInstanceId: this.instanceId,
+      matchId: message.matchId,
+      message,
+      publishedAt: new Date().toISOString()
+    };
+
+    const channel = getMatchChatChannel(message.matchId);
+    let publishedToRedis = false;
+
+    if (this.transport?.isAvailable()) {
+      publishedToRedis = await this.transport.publish(channel, JSON.stringify(envelope));
+    }
+
+    this.dispatchLocalChat(message.matchId, message);
+    return publishedToRedis ? 'redis_pubsub' : 'local_fallback';
+  }
+
+  public async publishPredictionSettled(
+    matchId: string,
+    cycle: number,
+    outcome: MatchOutcomeType,
+    settledCount: number
+  ): Promise<void> {
+    const event: WsPredictionSettledMessage = {
+      type: 'prediction_settled',
+      matchId,
+      cycle,
+      outcome,
+      settledCount,
+      ts: new Date().toISOString()
+    };
+
+    const room = this.settledListeners.get(matchId);
+    if (!room || room.size === 0) return;
+
+    for (const listener of room) {
+      try {
+        listener(event);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`[EVENT_BUS] Settlement listener error for "${matchId}": ${message}`);
+      }
+    }
   }
 
   public clear(): void {
     this.listeners.clear();
+    this.chatListeners.clear();
+    this.settledListeners.clear();
     this.recentSeqs.clear();
+    this.recentChatIds.clear();
   }
 }
 
