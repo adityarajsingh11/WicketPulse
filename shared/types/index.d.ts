@@ -315,9 +315,18 @@ export interface DatabaseStatus {
   error: string | null;
 }
 
+export interface RedisStatus {
+  configured: boolean;
+  connected: boolean;
+  mode: 'redis_pubsub' | 'local_fallback';
+  publisherState: string;
+  subscriberState: string;
+  error: string | null;
+}
+
 export interface IntegrationStatuses {
   jwt: 'configured' | 'not_configured';
-  redis: 'configured_pending_phase_4' | 'not_configured';
+  redis: 'connected' | 'disconnected' | 'not_configured';
   gemini: 'configured_pending_phase_6' | 'not_configured';
   groq: 'configured_pending_phase_6' | 'not_configured';
 }
@@ -327,7 +336,67 @@ export interface ReadinessResponse {
   environment: 'development' | 'test' | 'production';
   uptimeSeconds: number;
   database: DatabaseStatus;
+  redis?: RedisStatus;
   integrations: IntegrationStatuses;
+}
+
+/* -------------------- WebSocket Protocol (Phase 4) -------------------- */
+
+export type WsConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
+
+export interface WsConnectedMessage {
+  type: 'connected';
+  matchId: string;
+  match: Match;
+  latestSeq: number;
+  authenticated: boolean;
+  broadcastMode: 'redis_pubsub' | 'local_fallback';
+  ts: string;
+}
+
+export interface WsReplayCompleteMessage {
+  type: 'replay_complete';
+  matchId: string;
+  sinceSeq: number;
+  replayedCount: number;
+  latestSeq: number;
+  ts: string;
+}
+
+export interface WsErrorMessage {
+  type: 'error';
+  code: string;
+  message: string;
+  matchId?: string;
+  ts: string;
+}
+
+export interface WsPongMessage {
+  type: 'pong';
+  ts: string;
+}
+
+export type WsServerMessage =
+  | WsConnectedMessage
+  | BallEvent
+  | WsReplayCompleteMessage
+  | WsErrorMessage
+  | WsPongMessage;
+
+export interface WsPingMessage {
+  type: 'ping';
+}
+
+export type WsClientMessage = WsPingMessage;
+
+export interface MatchEventEnvelope {
+  eventId: string;
+  originInstanceId: string;
+  matchId: string;
+  seq: number;
+  event: BallEvent;
+  match?: Match;
+  publishedAt: string;
 }
 
 export interface ApiErrorResponse {

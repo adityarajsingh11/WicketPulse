@@ -54,6 +54,8 @@ export interface AppEnv {
   readonly jwtExpiresIn: string;
   readonly isJwtConfigured: boolean;
   readonly jsonBodyLimit: string;
+  readonly redisUrl: string;
+  readonly isRedisConfigured: boolean;
   readonly simIntervalMs: number;
   readonly demoSimAutostart: boolean;
   readonly integrations: IntegrationConfig;
@@ -113,6 +115,8 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     jwtExpiresIn: data.JWT_EXPIRES_IN,
     isJwtConfigured,
     jsonBodyLimit: data.JSON_BODY_LIMIT,
+    redisUrl: data.REDIS_URL,
+    isRedisConfigured: Boolean(data.REDIS_URL),
     simIntervalMs: data.SIM_INTERVAL_MS,
     demoSimAutostart: data.DEMO_SIM_AUTOSTART === 'true' && data.NODE_ENV !== 'test',
     integrations: Object.freeze({

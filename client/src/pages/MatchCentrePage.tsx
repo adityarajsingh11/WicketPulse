@@ -6,18 +6,38 @@ import {
   RefreshCw,
   Shield,
   StepForward,
-  Trophy
+  Trophy,
+  Wifi,
+  WifiOff
 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
-import type { BallEvent, InningsSummary, Match } from '@shared/types';
+import type { BallEvent, InningsSummary, Match, WsConnectionStatus } from '@shared/types';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { useAuth } from '../context/AuthContext';
+import { useMatchWebSocket } from '../hooks/useMatchWebSocket';
 import { isNormalizedApiError } from '../services/apiClient';
 import { fetchMatchBalls, fetchMatchById, simulateMatch } from '../services/matchService';
 
-const POLL_INTERVAL_MS = 2500;
+const WS_STATUS_STYLES: Record<WsConnectionStatus, { label: string; className: string }> = {
+  connected: {
+    label: 'Connected',
+    className: 'border-pulse-500/40 bg-pulse-500/15 text-pulse-lime'
+  },
+  connecting: {
+    label: 'Connecting',
+    className: 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+  },
+  reconnecting: {
+    label: 'Reconnecting',
+    className: 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+  },
+  disconnected: {
+    label: 'Disconnected',
+    className: 'border-red-500/40 bg-red-500/15 text-red-300'
+  }
+};
 
 function formatBallBadge(ball: BallEvent): { label: string; className: string } {
   if (ball.wicket) {
@@ -209,6 +229,35 @@ export function MatchCentrePage() {
 
   const lastSeqRef = useRef<number>(0);
 
+  const mergeBalls = useCallback((incoming: BallEvent[], reset = false) => {
+    if (!reset && incoming.length === 0) return;
+
+    setBalls((prev) => {
+      const bySeq = new Map<number, BallEvent>();
+      if (!reset) {
+        for (const item of prev) {
+          bySeq.set(item.seq, item);
+        }
+      }
+      for (const item of incoming) {
+        bySeq.set(item.seq, item);
+        if (item.seq > lastSeqRef.current) {
+          lastSeqRef.current = item.seq;
+        }
+      }
+      return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+    });
+  }, []);
+
+  const refreshMatchSnapshot = useCallback(async () => {
+    try {
+      const matchData = await fetchMatchById(matchId);
+      setMatch(matchData);
+    } catch {
+      // Keep existing rendered snapshot during transient network hiccups
+    }
+  }, [matchId]);
+
   const syncMatch = useCallback(
     async (initial = false) => {
       try {
@@ -219,22 +268,7 @@ export function MatchCentrePage() {
 
         setMatch(matchData);
         setErrorMessage(null);
-
-        if (newBalls.length > 0) {
-          setBalls((prev) => {
-            const bySeq = new Map<number, BallEvent>();
-            for (const item of initial ? [] : prev) {
-              bySeq.set(item.seq, item);
-            }
-            for (const item of newBalls) {
-              bySeq.set(item.seq, item);
-              if (item.seq > lastSeqRef.current) {
-                lastSeqRef.current = item.seq;
-              }
-            }
-            return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
-          });
-        }
+        mergeBalls(newBalls, initial);
       } catch (err: unknown) {
         if (initial) {
           setErrorMessage(
@@ -247,23 +281,81 @@ export function MatchCentrePage() {
         }
       }
     },
-    [matchId]
+    [matchId, mergeBalls]
   );
 
+  // Initial load via REST (no periodic polling timer)
   useEffect(() => {
     lastSeqRef.current = 0;
     setBalls([]);
     setLoading(true);
     void syncMatch(true);
-
-    const timer = window.setInterval(() => {
-      void syncMatch(false);
-    }, POLL_INTERVAL_MS);
-
-    return () => {
-      window.clearInterval(timer);
-    };
   }, [syncMatch]);
+
+  const handleWsBall = useCallback(
+    (ball: BallEvent) => {
+      if (ball.seq <= lastSeqRef.current) {
+        return; // Ignore duplicates or stale deliveries
+      }
+
+      mergeBalls([ball]);
+
+      // Immediately reflect live score, overs, run rate, cycle and seq from WebSocket event
+      setMatch((prev) => {
+        if (!prev) return prev;
+        if (ball.seq <= prev.seq) return prev;
+
+        const runRate =
+          ball.score.legalBalls > 0
+            ? Math.round(((ball.score.runs * 6) / ball.score.legalBalls) * 100) / 100
+            : 0;
+
+        const nextInnings = prev.innings.map((inn) =>
+          inn.number === ball.innings
+            ? {
+                ...inn,
+                runs: ball.score.runs,
+                wickets: ball.score.wickets,
+                overs: ball.score.overs,
+                legalBalls: ball.score.legalBalls,
+                runRate
+              }
+            : inn
+        );
+
+        return {
+          ...prev,
+          cycle: ball.cycle,
+          currentInnings: ball.innings,
+          seq: ball.seq,
+          innings: nextInnings
+        };
+      });
+
+      // Refresh full scorecard snapshot on boundary transitions (no periodic polling)
+      if (ball.wicket || ball.ballInOver === 6 || ball.score.legalBalls === 1) {
+        void refreshMatchSnapshot();
+      }
+    },
+    [mergeBalls, refreshMatchSnapshot]
+  );
+
+  const { status: wsStatus, broadcastMode } = useMatchWebSocket({
+    matchId,
+    enabled: !loading && !errorMessage && Boolean(match),
+    getLastSeq: () => lastSeqRef.current,
+    onConnected: (snapshot) => {
+      setMatch(snapshot);
+    },
+    onBall: handleWsBall,
+    onReplayComplete: (replayedCount) => {
+      if (replayedCount > 0) {
+        void refreshMatchSnapshot();
+      }
+    }
+  });
+
+  const wsBadge = WS_STATUS_STYLES[wsStatus];
 
   async function handleSimulate(action: 'step' | 'start' | 'pause'): Promise<void> {
     setSimBusy(true);
@@ -353,8 +445,22 @@ export function MatchCentrePage() {
           <ArrowLeft className="h-3.5 w-3.5" />
           Back to Matches
         </Link>
-        <div className="flex items-center gap-2 text-xs text-zinc-400">
-          <span>Polling REST every 2.5s</span>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium ${wsBadge.className}`}
+          >
+            {wsStatus === 'connected' ? (
+              <Wifi className="h-3.5 w-3.5" />
+            ) : (
+              <WifiOff className="h-3.5 w-3.5" />
+            )}
+            {wsBadge.label}
+          </span>
+          {broadcastMode && (
+            <span className="hidden rounded-md border border-pitch-700 bg-pitch-950 px-2 py-1 font-mono text-[11px] text-zinc-400 sm:inline-block">
+              {broadcastMode === 'redis_pubsub' ? 'Redis Pub/Sub' : 'Local Stream'}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => void syncMatch(false)}

@@ -12,6 +12,7 @@ import {
   startNextCycle
 } from './cricketEngine.js';
 import { DEMO_MATCH_ID } from './demoFixture.js';
+import { matchEventBus } from './matchEventBus.js';
 
 function toEngineState(doc: MatchDocument): EngineMatchState {
   const plain = doc.toObject<IMatch>();
@@ -222,8 +223,13 @@ export async function stepMatchSimulation(
       throw err;
     }
 
+    const publicMatch = toPublicMatch(updatedDoc);
+
+    // Publish ONLY after MongoDB persistence succeeds (never broadcast uncommitted events)
+    await matchEventBus.publishBallEvent(applied.ballEvent, publicMatch);
+
     return {
-      match: toPublicMatch(updatedDoc),
+      match: publicMatch,
       ballEvent: applied.ballEvent,
       overCompleted: applied.overCompleted,
       inningsCompleted: applied.inningsCompleted,

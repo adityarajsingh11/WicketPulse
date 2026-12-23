@@ -36,23 +36,32 @@ Express + Node.js HTTP Server (Render)
 - Defines reusable contracts for `User`, `UserRole` (`"fan" | "admin"`), `Match`, `Team`, `BallEvent`, `Prediction`, `LeaderboardEntry`, `ChatRequest`, `AskResponse`, `HealthResponse`, `ReadinessResponse`, and `ApiErrorResponse`.
 - *Deployment note for Render:* Build from the repository root (`cd server && npm run build`) so `../shared/types/index.d.ts` is visible at compile time.
 
-## Planned Future Integrations (Not Implemented in Phase 1)
+## Implemented Real-Time Layer (Phase 4)
 
-### WebSocket Replay & Subscribe (Phase 4)
-- Native `ws` endpoint: `/ws?matchId=<id>&since=<seq>`.
+### WebSocket Replay & Subscribe (`server/src/sockets/wsServer.ts`)
+- Native `ws` endpoint: `/ws?matchId=<id>&since=<seq>[&token=<jwt>]` attached to the Express HTTP server.
+- Origin validation against `CLIENT_URL`, optional JWT verification, `16 KB` `maxPayload`, connection limits (`1000` total / `500` per match), `25s` ping/pong heartbeat, and `256 KB` `bufferedAmount` backpressure guard.
 - Every ball frame contains `type: "ball"` and a strictly increasing integer `seq` that never resets across demo cycles.
 - Race-free reconnect handshake:
-  1. Register socket in `REPLAYING` state with an in-memory live buffer.
-  2. Confirm Redis Pub/Sub subscription for `wicketpulse:match:<matchId>:events`.
-  3. Query MongoDB for `seq > since` sorted ascending and send all missed balls.
-  4. Synchronously drain the live buffer (deduplicating `seq <= lastSentSeq` and fetching any rare gap from MongoDB).
-  5. Transition socket to `LIVE`.
+  1. Register socket in `REPLAYING` state with an in-memory `liveBuffer` and clamp stale `since > match.seq`.
+  2. Subscribe to `matchEventBus` (and Redis channel `wicketpulse:match:<matchId>:events`) **before** querying MongoDB.
+  3. Send `connected` confirmation with the current match snapshot and `broadcastMode`.
+  4. Query MongoDB for `seq > lastSentSeq` sorted ascending and send all missed balls.
+  5. Synchronously drain `liveBuffer` (deduplicating `seq <= lastSentSeq` and gap-filling from MongoDB if `seq > lastSentSeq + 1`).
+  6. Send `replay_complete` and transition socket to `LIVE`.
 
-### Redis Scaling & Coordination (Phases 3–6)
-- Pub/Sub fan-out across backend instances for `/ws` broadcasts.
-- Distributed lease lock for the `"demo"` auto-simulator so only one instance ticks per match.
-- Per-user sliding/fixed-window rate limiting (`5 messages / 10 seconds` on chat).
-- Caching and RPM/RPD quota tracking for Gemini/Groq free tiers.
+### Redis Pub/Sub Fan-Out (`server/src/services/redisPubSub.ts`, `matchEventBus.ts`)
+- Uses dedicated `ioredis` publisher and subscriber clients reading `REDIS_URL`.
+- Match-specific channels: `wicketpulse:match:<matchId>:events`.
+- **Persist-before-broadcast:** `liveMatchService.ts` calls `matchEventBus.publishBallEvent(...)` only **after** MongoDB `BallEventModel.create(...)` succeeds.
+- Redis Pub/Sub is strictly transient fan-out (never persistent storage); MongoDB remains the permanent source of truth for replay and recovery.
+- Deduplicates delivered events by `(matchId, seq)` with a bounded per-match ring/set.
+- **Optional fallback & limitation:** If `REDIS_URL` is unset or Redis is unreachable, Express, the demo simulator, REST APIs, and local WebSocket broadcasting continue in `local_fallback` mode (single-instance only; cross-instance fan-out resumes automatically when Redis reconnects).
+
+### Frontend Streaming (`client/src/services/wsClient.ts`, `useMatchWebSocket.ts`)
+- `MatchCentrePage.tsx` uses REST only for initial loading, manual sync, and boundary scorecard refreshes; live ball updates arrive over native WebSocket with exponential-backoff reconnection (`500ms` → `15s` + jitter) and `since=<lastSeq>` recovery.
+
+## Planned Future Integrations (Phases 5–6)
 
 ### AI Orchestrator (Phase 6)
 - **Primary:** Google Gemini (`@google/genai`, free tier).

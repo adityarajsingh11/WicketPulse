@@ -48,7 +48,10 @@ npm run build
 - `CLIENT_URL` — allowed CORS origin(s), comma-separated (default `http://localhost:5173`)
 - `MONGODB_URI` — MongoDB Atlas URI (`mongodb+srv://...`). Leave placeholder to run Phase 1 HTTP-only mode; `/api/health/ready` will honestly return `503`.
 - `JSON_BODY_LIMIT` — default `1mb`
-- Future phases only: `JWT_SECRET`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `REDIS_URL`
+- `REDIS_URL` — optional Redis connection URL (`redis://...` or `rediss://...`) for Phase 4 multi-instance Pub/Sub broadcasting. Leave blank to run in safe single-instance `local_fallback` mode.
+- `SIM_INTERVAL_MS` — default `3000` (capped `500..3000`)
+- `DEMO_SIM_AUTOSTART` — default `true` (starts `"demo"` auto-simulator when MongoDB is connected)
+- Future phases only: `GEMINI_API_KEY`, `GROQ_API_KEY`
 
 ### Frontend (`client/.env`)
 - `VITE_API_URL` — default `http://localhost:5000/api`

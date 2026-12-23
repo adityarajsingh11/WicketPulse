@@ -3,6 +3,7 @@ import type { HealthResponse, ReadinessResponse } from '@shared/types';
 import { getDatabaseStatus } from '../config/database.js';
 import type { AppEnv } from '../config/env.js';
 import { HTTP_STATUS } from '../constants/httpStatus.js';
+import { matchEventBus } from '../services/matchEventBus.js';
 
 /**
  * Mandatory Phase 1 health endpoint.
@@ -19,6 +20,7 @@ export function getHealth(_req: Request, res: Response<HealthResponse>): void {
 export function createReadinessController(env: AppEnv): RequestHandler {
   return (_req, res: Response<ReadinessResponse>) => {
     const database = getDatabaseStatus();
+    const redis = matchEventBus.getRedisStatus();
     const isReady = database.connected;
 
     const payload: ReadinessResponse = {
@@ -26,9 +28,14 @@ export function createReadinessController(env: AppEnv): RequestHandler {
       environment: env.nodeEnv,
       uptimeSeconds: Math.floor(process.uptime()),
       database,
+      redis,
       integrations: {
         jwt: env.integrations.jwtConfigured ? 'configured' : 'not_configured',
-        redis: env.integrations.redisConfigured ? 'configured_pending_phase_4' : 'not_configured',
+        redis: !redis.configured
+          ? 'not_configured'
+          : redis.connected
+            ? 'connected'
+            : 'disconnected',
         gemini: env.integrations.geminiConfigured ? 'configured_pending_phase_6' : 'not_configured',
         groq: env.integrations.groqConfigured ? 'configured_pending_phase_6' : 'not_configured'
       }

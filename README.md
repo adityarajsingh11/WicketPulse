@@ -4,12 +4,12 @@
 
 An AI-powered real-time cricket match centre built as a modular MERN monorepo.
 
-> **Current state:** Phase 2 (Authentication & Match Management) implemented on top of the Phase 1 strict TypeScript foundation. Live simulator, WebSocket streaming, predictions, chat and AI integrations are scheduled for Phases 3–6.
+> **Current state:** Phase 4 (Real-time WebSocket System + Redis Pub/Sub) implemented on top of Phases 1–3. Predictions, chat moderation, and AI integrations are scheduled for Phases 5–6.
 
 ## Approved Stack
 
 - **Frontend:** React 18, Vite 6, TypeScript (strict), Tailwind CSS 3, React Router, Framer Motion, Lucide React, Axios (Recharts planned when needed)
-- **Backend:** Node.js, Express 4, TypeScript (strict, NodeNext ESM), bcryptjs, jsonwebtoken, Helmet, CORS, Morgan, Zod
+- **Backend:** Node.js, Express 4, TypeScript (strict, NodeNext ESM), native `ws`, `ioredis` (optional Redis Pub/Sub), `bcryptjs`, `jsonwebtoken`, Helmet, CORS, Morgan, Zod
 - **Database:** MongoDB Atlas with Mongoose 8
 - **Testing:** Vitest + Supertest
 - **Planned Infrastructure:** Native WebSocket (`ws`), Redis, Google Gemini (primary AI), Groq (fallback AI)
@@ -94,7 +94,7 @@ Copy-Item server\.env.example server\.env
 Copy-Item client\.env.example client\.env
 ```
 
-- `server/.env`: set `MONGODB_URI` and a strong random `JWT_SECRET` (required for signup/login/JWT middleware). Optional `JWT_EXPIRES_IN` defaults to `7d`. Set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` only when running `npm --prefix server run seed:admin`. Leave future keys (`GEMINI_API_KEY`, `GROQ_API_KEY`, `REDIS_URL`) blank until their milestones.
+- `server/.env`: set `MONGODB_URI`, a strong random `JWT_SECRET`, and optional `REDIS_URL` (for multi-instance WebSocket Pub/Sub fan-out; leave blank to run in single-instance local fallback mode). Optional `JWT_EXPIRES_IN` defaults to `7d`. Set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` only when running `npm --prefix server run seed:admin`. Leave future AI keys (`GEMINI_API_KEY`, `GROQ_API_KEY`) blank until Phase 6.
 - `client/.env`: only expose public `VITE_*` variables (`VITE_API_URL`, `VITE_WS_URL`). Never put backend secrets in `client/.env`.
 
 ## Run Commands

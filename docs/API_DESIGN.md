@@ -86,11 +86,21 @@ Returns HTTP `200` when MongoDB is connected, or HTTP `503` when MongoDB is unco
 | `POST` | `/api/matches/:id/chat` | Auth | Request body **exact** `{ "text": "..." }` (backend may map internally to `message`). Rate limit: **5 messages / 10 seconds per user** (`429`). AI moderation: abusive → **`422`**; both AI providers unavailable → **fail closed with `503`** (do not persist or broadcast) |
 | `POST` | `/api/matches/:id/ask` | Auth | Grounded strictly in verified stored MongoDB statistics. Public response **exact** `{ "answer": "..." }` |
 
-## WebSocket Contract (Phase 4)
-- **Endpoint:** `/ws?matchId=<id>&since=<seq>`
-- Every ball event MUST contain `type: "ball"` and a strictly increasing integer `seq`.
-- Reconnects replay all missed balls (`seq > since`) in ascending order before any live events.
-- Async commentary updates are sent with a separate event type (e.g., `type: "commentary"`) and include `isAiGenerated` (`true` for Gemini/Groq, `false` for deterministic fallback) and `commentarySource` (`"gemini" | "groq" | "fallback"`).
+## WebSocket Protocol (Implemented in Phase 4)
+- **Endpoint:** `ws://<host>/ws?matchId=<matchId>&since=<sequence>[&token=<jwt>]`
+- **Query parameters:**
+  - `matchId` (required): URL-safe match ID (e.g., `"demo"`).
+  - `since` (optional, default `0`): non-negative integer sequence number. Outdated values above `match.seq` are clamped safely.
+  - `token` (optional, or `Authorization: Bearer <token>`): JWT verified if provided (`INVALID_TOKEN` / `TOKEN_EXPIRED` closes `1008`). Omitting allows public read-only streaming.
+- **Server → Client messages:**
+  - `connected`: `{ "type": "connected", "matchId", "match", "latestSeq", "authenticated", "broadcastMode": "redis_pubsub" | "local_fallback", "ts" }`
+  - `ball`: `{ ...BallEvent, "type": "ball" }` (monotonically increasing integer `seq`, persisted in MongoDB before broadcast)
+  - `replay_complete`: `{ "type": "replay_complete", "matchId", "sinceSeq", "replayedCount", "latestSeq", "ts" }`
+  - `error`: `{ "type": "error", "code", "message", "matchId?", "ts" }`
+  - `pong`: `{ "type": "pong", "ts" }`
+- **Client → Server messages:**
+  - `ping`: `{ "type": "ping" }` → replies with `pong`
+- **Guarantees:** Replays all missed balls (`seq > since`) from MongoDB in ascending order before live events, deduplicates overlaps, and backfills sequence gaps.
 
 ## Additional Helper Endpoints (Keep Separate)
 Any future helper routes (e.g., `/api/auth/me`, `/api/matches/:id/scorecard`, `/api/matches/:id/chat` `GET` history) must never alter the paths or payload shapes of the mandatory endpoints above.

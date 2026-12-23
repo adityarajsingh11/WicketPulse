@@ -2,10 +2,15 @@ import http from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase, getDatabaseStatus } from './config/database.js';
 import { env } from './config/env.js';
+import { matchEventBus } from './services/matchEventBus.js';
+import { RedisPubSubService } from './services/redisPubSub.js';
 import { simulatorManager } from './services/simulatorService.js';
+import { WicketPulseWsServer } from './sockets/wsServer.js';
 
 const app = createApp(env);
 const server = http.createServer(app);
+const redisPubSub = env.isRedisConfigured ? new RedisPubSubService(env.redisUrl) : null;
+let wsServer: WicketPulseWsServer | null = null;
 
 let isShuttingDown = false;
 
@@ -20,6 +25,21 @@ async function start(): Promise<void> {
       '[DB] MONGODB_URI is missing or still a placeholder. Configure server/.env to enable MongoDB Atlas.'
     );
   }
+
+  // Optional Redis Pub/Sub (falls back safely to single-instance broadcasting if unavailable)
+  if (redisPubSub) {
+    matchEventBus.attachTransport(redisPubSub);
+    await redisPubSub.connect();
+    const redisStatus = redisPubSub.getStatus();
+    console.log(`[REDIS] Mode: ${redisStatus.mode} (connected=${redisStatus.connected}).`);
+  } else {
+    console.warn(
+      '[REDIS] REDIS_URL is not configured. Running in single-instance local broadcast mode.'
+    );
+  }
+
+  // Attach native WebSocket server (/ws?matchId=<id>&since=<seq>)
+  wsServer = new WicketPulseWsServer(server, { env, eventBus: matchEventBus });
 
   // Start the continuous 5-over demo match simulator when MongoDB is connected
   if (env.demoSimAutostart && getDatabaseStatus().connected) {
@@ -36,6 +56,7 @@ async function start(): Promise<void> {
   server.listen(env.port, () => {
     console.log(`[SERVER] Listening on http://localhost:${env.port}`);
     console.log(`[SERVER] Health endpoint: http://localhost:${env.port}/api/health`);
+    console.log(`[SERVER] WebSocket endpoint: ws://localhost:${env.port}/ws?matchId=demo&since=0`);
     console.log(`[SERVER] Allowed CORS origins: ${env.allowedOrigins.join(', ')}`);
   });
 }
@@ -51,6 +72,12 @@ function shutdown(signal: NodeJS.Signals): void {
     void (async () => {
       try {
         await simulatorManager.stopAll();
+        if (wsServer) {
+          await wsServer.close();
+        }
+        if (redisPubSub) {
+          await redisPubSub.disconnect();
+        }
         await disconnectDatabase();
         console.log('[SERVER] Shutdown complete.');
         process.exit(0);
