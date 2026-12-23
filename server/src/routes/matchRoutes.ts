@@ -35,7 +35,7 @@ import {
 
 export function createMatchRouter(env: AppEnv): Router {
   const router = Router();
-  const { requireAuth, optionalAuth, requireAdmin } = createAuthMiddleware(env);
+  const { requireAuth, optionalAuth, requireRole, requireAdmin } = createAuthMiddleware(env);
 
   // Public match & ball reads
   router.get('/', validateQuery(listMatchesQuerySchema), getMatches);
@@ -57,6 +57,7 @@ export function createMatchRouter(env: AppEnv): Router {
   router.post(
     '/:id/predictions',
     requireAuth,
+    requireRole('fan'),
     validateParams(matchIdParamSchema),
     validateBody(submitPredictionSchema),
     submitPredictionHandler

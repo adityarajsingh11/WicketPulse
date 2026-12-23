@@ -296,6 +296,15 @@ describe('Phase 5: Predictions, Leaderboards, Chat & Achievements', () => {
       .post('/api/matches/real-1/predictions')
       .send({ type: 'MATCH_WINNER', value: 'IND' });
     expect(unauthRes.status).toBe(401);
+
+    // Admin is restricted from submitting fan predictions (403)
+    const adminToken = await createAdminToken();
+    const adminPredictRes = await request(baseUrl)
+      .post('/api/matches/real-1/predictions')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ type: 'MATCH_WINNER', value: 'IND' });
+    expect(adminPredictRes.status).toBe(403);
+    expect(adminPredictRes.body.code).toBe('FORBIDDEN');
   });
 
   it('settles verified results accurately, blocks simulated/unverified/duplicate settlement, and updates Redis-cached leaderboards', async () => {

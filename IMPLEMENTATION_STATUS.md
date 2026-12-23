@@ -37,8 +37,10 @@
 - [x] Achievement badge system (`FIRST_PREDICTION`, `FIRST_WIN`, `FIVE_WINS`, `CENTURION`, `SHARPSHOOTER`, `CHAT_STARTER`) with unique `(userId, code)` deduplication + `GET /api/users/me/profile`
 - [x] Match-specific live fan chat (`POST /api/matches/:id/chat` exact `{ "text": "..." }`, `GET /api/matches/:id/chat` cursor pagination, **5 msgs / 10s / user** `429`, basic deterministic moderation `422`, `clientMessageId` dedupe, persist-before-broadcast, Redis Pub/Sub channel `wicketpulse:match:<id>:chat`, live WS `type: "chat"`)
 - [x] Frontend UI: `MatchPredictionsPanel.tsx`, `MatchChatPanel.tsx`, `LeaderboardPage.tsx` (`/leaderboard`), `ProfilePage.tsx` (`/profile`), integrated tabs in `MatchCentrePage.tsx`, navigation links in `MainLayout.tsx`
+- [x] Role-based Phase 5 UI & backend enforcement: `Predictions` & `Live Chat` tabs visible for both `fan` and `admin`; prediction submission restricted to authenticated `fan` (`requireRole('fan')` returns `403` for `admin`); community vote counts visible to both roles; Admin-only **Settle Match Predictions** panel rendered in `MatchPredictionsPanel.tsx` (`requireAdmin` on `POST /api/matches/:id/predictions/settle`)
 - [x] `npm run typecheck`: **passed (`exit 0`)**
-- [x] `npm test`: **7 test files passed (7), 46/46 tests passed** (`predictionsAndCommunity.test.ts`: 5/5)
+- [x] `npm run build`: **passed (`exit 0`)**
+- [x] `npm test`: **7 test files passed (7), 46/46 tests passed** (`predictionsAndCommunity.test.ts`: 5/5, including admin `403` prediction restriction)
 
 ### Pending Verification
 - [ ] Manual browser check of Predictions, Live Chat across two Chrome tabs, Global/Weekly Leaderboard, and Profile badges
