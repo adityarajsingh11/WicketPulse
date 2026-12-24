@@ -15,7 +15,9 @@ import { PredictionModel } from '../src/models/Prediction.js';
 import { PredictionSettlementModel } from '../src/models/PredictionSettlement.js';
 import { UserModel } from '../src/models/User.js';
 import { UserAchievementModel } from '../src/models/UserAchievement.js';
-import { resetChatRateLimiters } from '../src/services/chatService.js';
+import { AiService } from '../src/services/ai/aiService.js';
+import { ModerationService } from '../src/services/ai/moderationService.js';
+import { resetChatRateLimiters, setModerationServiceForTesting } from '../src/services/chatService.js';
 import { DEMO_TEAMS } from '../src/services/demoFixture.js';
 import { matchEventBus, MatchEventBus } from '../src/services/matchEventBus.js';
 import { WicketPulseWsServer } from '../src/sockets/wsServer.js';
@@ -223,6 +225,26 @@ describe('Phase 5: Predictions, Leaderboards, Chat & Achievements', () => {
     broker = new InMemoryRedisBroker();
     matchEventBus.attachTransport(broker.createTransport('primary'));
 
+    // Phase 5 test suite uses a stubbed AI moderator so benign messages are approved
+    // while fail-closed 503 behaviour is verified explicitly in tests/aiIntelligence.test.ts
+    const stubAi = new AiService(
+      {
+        geminiApiKey: 'test-key',
+        geminiModelLight: 'gemini-2.5-flash-lite',
+        geminiModelAdvanced: 'gemini-2.5-flash',
+        groqApiKey: '',
+        groqModelLight: 'openai/gpt-oss-20b',
+        groqModelAdvanced: 'openai/gpt-oss-120b',
+        timeoutMs: 2000,
+        maxRetries: 0,
+        commentaryConcurrency: 1
+      },
+      {
+        geminiExecutor: async () => ({ text: JSON.stringify({ allowed: true, reason: 'ok' }) })
+      }
+    );
+    setModerationServiceForTesting(new ModerationService(stubAi));
+
     const app = createApp(testEnv);
     httpServer = http.createServer(app);
     wsServer = new WicketPulseWsServer(httpServer, { env: testEnv, eventBus: matchEventBus });
@@ -233,6 +255,7 @@ describe('Phase 5: Predictions, Leaderboards, Chat & Achievements', () => {
   }, 60000);
 
   afterAll(async () => {
+    setModerationServiceForTesting(null);
     matchEventBus.clear();
     await wsServer.close();
     await new Promise<void>((resolve) => httpServer.close(() => resolve()));

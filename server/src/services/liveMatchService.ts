@@ -13,6 +13,8 @@ import {
 } from './cricketEngine.js';
 import { DEMO_MATCH_ID } from './demoFixture.js';
 import { matchEventBus } from './matchEventBus.js';
+import { aiService, commentaryWorker } from './ai/aiRuntime.js';
+import { generateInningsSummary } from './ai/inningsSummaryService.js';
 
 function toEngineState(doc: MatchDocument): EngineMatchState {
   const plain = doc.toObject<IMatch>();
@@ -227,6 +229,24 @@ export async function stepMatchSimulation(
 
     // Publish ONLY after MongoDB persistence succeeds (never broadcast uncommitted events)
     await matchEventBus.publishBallEvent(applied.ballEvent, publicMatch);
+
+    // M6-A: Fire-and-forget async AI commentary (skip background enqueue inside NODE_ENV=test unless explicitly invoked)
+    if (process.env.NODE_ENV !== 'test') {
+      commentaryWorker.enqueue(applied.ballEvent);
+    }
+
+    // G2: Fire-and-forget async AI innings summary on innings completion
+    if (applied.inningsCompleted && process.env.NODE_ENV !== 'test') {
+      void generateInningsSummary(
+        applied.ballEvent.matchId,
+        applied.ballEvent.cycle,
+        applied.ballEvent.innings,
+        aiService
+      ).catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[AI] Innings summary generation failed: ${msg}`);
+      });
+    }
 
     return {
       match: publicMatch,

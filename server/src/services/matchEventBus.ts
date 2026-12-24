@@ -4,17 +4,23 @@ import type {
   BallEvent,
   ChatEventEnvelope,
   ChatMessage,
+  CommentaryEventEnvelope,
+  InningsAiSummary,
   Match,
   MatchEventEnvelope,
   MatchOutcomeType,
   RedisStatus,
+  WsCommentaryMessage,
+  WsInningsSummaryMessage,
   WsPredictionSettledMessage
 } from '@shared/types';
 import {
   extractMatchIdFromChannel,
   extractMatchIdFromChatChannel,
+  extractMatchIdFromCommentaryChannel,
   getMatchChannel,
   getMatchChatChannel,
+  getMatchCommentaryChannel,
   type PubSubTransport
 } from '../config/redis.js';
 
@@ -79,8 +85,28 @@ const chatEventEnvelopeSchema = z.object({
   publishedAt: z.string()
 });
 
+const commentaryEventEnvelopeSchema = z.object({
+  eventId: z.string().min(1),
+  originInstanceId: z.string().min(1),
+  matchId: z.string().min(1),
+  seq: z.number().int().positive(),
+  commentary: z.object({
+    type: z.literal('commentary'),
+    matchId: z.string().min(1),
+    seq: z.number().int().positive(),
+    commentary: z.string().min(1),
+    commentaryStatus: z.literal('ready'),
+    commentarySource: z.enum(['gemini', 'groq', 'fallback']),
+    isAiGenerated: z.boolean(),
+    ts: z.string()
+  }),
+  publishedAt: z.string()
+});
+
 export type MatchBallListener = (event: BallEvent) => void;
 export type MatchChatListener = (message: ChatMessage) => void;
+export type MatchCommentaryListener = (event: WsCommentaryMessage) => void;
+export type MatchInningsSummaryListener = (event: WsInningsSummaryMessage) => void;
 export type MatchSettledListener = (event: WsPredictionSettledMessage) => void;
 
 /**
@@ -93,9 +119,12 @@ export class MatchEventBus {
   private transport: PubSubTransport | null = null;
   private readonly listeners = new Map<string, Set<MatchBallListener>>();
   private readonly chatListeners = new Map<string, Set<MatchChatListener>>();
+  private readonly commentaryListeners = new Map<string, Set<MatchCommentaryListener>>();
+  private readonly summaryListeners = new Map<string, Set<MatchInningsSummaryListener>>();
   private readonly settledListeners = new Map<string, Set<MatchSettledListener>>();
   private readonly recentSeqs = new Map<string, Set<number>>();
   private readonly recentChatIds = new Map<string, Set<string>>();
+  private readonly recentCommentarySeqs = new Map<string, Set<number>>();
 
   constructor(instanceId: string = `wp-${randomUUID()}`) {
     this.instanceId = instanceId;
@@ -119,6 +148,12 @@ export class MatchEventBus {
       const chatMatchId = extractMatchIdFromChatChannel(channel);
       if (chatMatchId) {
         this.handleIncomingChatMessage(channel, chatMatchId, rawMessage);
+        return;
+      }
+
+      const commentaryMatchId = extractMatchIdFromCommentaryChannel(channel);
+      if (commentaryMatchId) {
+        this.handleIncomingCommentaryMessage(channel, commentaryMatchId, rawMessage);
       }
     });
   }
@@ -167,6 +202,33 @@ export class MatchEventBus {
     }
 
     this.dispatchLocalChat(envelope.matchId, envelope.message);
+  }
+
+  private handleIncomingCommentaryMessage(
+    channel: string,
+    matchId: string,
+    rawMessage: string
+  ): void {
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(rawMessage);
+    } catch {
+      console.warn(`[EVENT_BUS] Ignoring malformed commentary JSON on channel "${channel}".`);
+      return;
+    }
+
+    const validated = commentaryEventEnvelopeSchema.safeParse(parsedJson);
+    if (!validated.success) {
+      console.warn(`[EVENT_BUS] Ignoring invalid commentary envelope on channel "${channel}".`);
+      return;
+    }
+
+    const envelope = validated.data;
+    if (envelope.matchId !== matchId || envelope.commentary.matchId !== matchId) {
+      return;
+    }
+
+    this.dispatchLocalCommentary(envelope.matchId, envelope.commentary);
   }
 
   public getBroadcastMode(): 'redis_pubsub' | 'local_fallback' {
@@ -248,6 +310,24 @@ export class MatchEventBus {
     }
   }
 
+  private dispatchLocalCommentary(matchId: string, event: WsCommentaryMessage): void {
+    if (this.markSeenAndCheckDuplicate(this.recentCommentarySeqs, matchId, event.seq)) {
+      return;
+    }
+
+    const room = this.commentaryListeners.get(matchId);
+    if (!room || room.size === 0) return;
+
+    for (const listener of room) {
+      try {
+        listener(event);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`[EVENT_BUS] Commentary listener error for "${matchId}": ${message}`);
+      }
+    }
+  }
+
   public async subscribe(matchId: string, listener: MatchBallListener): Promise<void> {
     let room = this.listeners.get(matchId);
     const isFirstListener = !room || room.size === 0;
@@ -299,6 +379,63 @@ export class MatchEventBus {
       if (this.transport) {
         await this.transport.unsubscribe(getMatchChatChannel(matchId));
       }
+    }
+  }
+
+  public async subscribeCommentary(
+    matchId: string,
+    listener: MatchCommentaryListener
+  ): Promise<void> {
+    let room = this.commentaryListeners.get(matchId);
+    const isFirstListener = !room || room.size === 0;
+    if (!room) {
+      room = new Set<MatchCommentaryListener>();
+      this.commentaryListeners.set(matchId, room);
+    }
+    room.add(listener);
+
+    if (isFirstListener && this.transport) {
+      await this.transport.subscribe(getMatchCommentaryChannel(matchId));
+    }
+  }
+
+  public async unsubscribeCommentary(
+    matchId: string,
+    listener: MatchCommentaryListener
+  ): Promise<void> {
+    const room = this.commentaryListeners.get(matchId);
+    if (!room) return;
+
+    room.delete(listener);
+    if (room.size === 0) {
+      this.commentaryListeners.delete(matchId);
+      if (this.transport) {
+        await this.transport.unsubscribe(getMatchCommentaryChannel(matchId));
+      }
+    }
+  }
+
+  public subscribeInningsSummary(
+    matchId: string,
+    listener: MatchInningsSummaryListener
+  ): void {
+    let room = this.summaryListeners.get(matchId);
+    if (!room) {
+      room = new Set<MatchInningsSummaryListener>();
+      this.summaryListeners.set(matchId, room);
+    }
+    room.add(listener);
+  }
+
+  public unsubscribeInningsSummary(
+    matchId: string,
+    listener: MatchInningsSummaryListener
+  ): void {
+    const room = this.summaryListeners.get(matchId);
+    if (!room) return;
+    room.delete(listener);
+    if (room.size === 0) {
+      this.summaryListeners.delete(matchId);
     }
   }
 
@@ -374,6 +511,50 @@ export class MatchEventBus {
     return publishedToRedis ? 'redis_pubsub' : 'local_fallback';
   }
 
+  public async publishCommentary(
+    commentary: WsCommentaryMessage
+  ): Promise<'redis_pubsub' | 'local_fallback'> {
+    const envelope: CommentaryEventEnvelope = {
+      eventId: `${commentary.matchId}:commentary:${commentary.seq}`,
+      originInstanceId: this.instanceId,
+      matchId: commentary.matchId,
+      seq: commentary.seq,
+      commentary,
+      publishedAt: new Date().toISOString()
+    };
+
+    const channel = getMatchCommentaryChannel(commentary.matchId);
+    let publishedToRedis = false;
+
+    if (this.transport?.isAvailable()) {
+      publishedToRedis = await this.transport.publish(channel, JSON.stringify(envelope));
+    }
+
+    this.dispatchLocalCommentary(commentary.matchId, commentary);
+    return publishedToRedis ? 'redis_pubsub' : 'local_fallback';
+  }
+
+  public async publishInningsSummary(matchId: string, summary: InningsAiSummary): Promise<void> {
+    const event: WsInningsSummaryMessage = {
+      type: 'innings_summary',
+      matchId,
+      summary,
+      ts: new Date().toISOString()
+    };
+
+    const room = this.summaryListeners.get(matchId);
+    if (!room || room.size === 0) return;
+
+    for (const listener of room) {
+      try {
+        listener(event);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`[EVENT_BUS] Summary listener error for "${matchId}": ${message}`);
+      }
+    }
+  }
+
   public async publishPredictionSettled(
     matchId: string,
     cycle: number,
@@ -405,9 +586,12 @@ export class MatchEventBus {
   public clear(): void {
     this.listeners.clear();
     this.chatListeners.clear();
+    this.commentaryListeners.clear();
+    this.summaryListeners.clear();
     this.settledListeners.clear();
     this.recentSeqs.clear();
     this.recentChatIds.clear();
+    this.recentCommentarySeqs.clear();
   }
 }
 

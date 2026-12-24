@@ -4,12 +4,12 @@
 
 An AI-powered real-time cricket match centre built as a modular MERN monorepo.
 
-> **Current state:** Phase 5 (Predictions & Fan Community) implemented on top of Phases 1–4. AI commentary, AI moderation, and Ask the Match are scheduled for Phase 6.
+> **Current state:** Phase 6 (AI Intelligence Integration) implemented on top of Phases 1–5. Polish, end-to-end verification, and deployment are scheduled for Phase 7.
 
 ## Approved Stack
 
 - **Frontend:** React 18, Vite 6, TypeScript (strict), Tailwind CSS 3, React Router, Framer Motion, Lucide React, Axios (Recharts planned when needed)
-- **Backend:** Node.js, Express 4, TypeScript (strict, NodeNext ESM), native `ws`, `ioredis` (optional Redis Pub/Sub), `bcryptjs`, `jsonwebtoken`, Helmet, CORS, Morgan, Zod
+- **Backend:** Node.js, Express 4, TypeScript (strict, NodeNext ESM), native `ws`, `ioredis` (optional Redis Pub/Sub), `@google/genai` (Gemini primary AI) + Groq backup AI, `bcryptjs`, `jsonwebtoken`, Helmet, CORS, Morgan, Zod
 - **Database:** MongoDB Atlas with Mongoose 8
 - **Testing:** Vitest + Supertest
 - **Planned Infrastructure:** Native WebSocket (`ws`), Redis, Google Gemini (primary AI), Groq (fallback AI)
@@ -94,7 +94,7 @@ Copy-Item server\.env.example server\.env
 Copy-Item client\.env.example client\.env
 ```
 
-- `server/.env`: set `MONGODB_URI`, a strong random `JWT_SECRET`, and optional `REDIS_URL` (for multi-instance WebSocket Pub/Sub fan-out; leave blank to run in single-instance local fallback mode). Optional `JWT_EXPIRES_IN` defaults to `7d`. Set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` only when running `npm --prefix server run seed:admin`. Leave future AI keys (`GEMINI_API_KEY`, `GROQ_API_KEY`) blank until Phase 6.
+- `server/.env`: set `MONGODB_URI`, a strong random `JWT_SECRET`, optional `REDIS_URL`, and optional `GEMINI_API_KEY` / `GROQ_API_KEY` (with configurable `GEMINI_MODEL_LIGHT`, `GEMINI_MODEL_ADVANCED`, `GROQ_MODEL_LIGHT`, `GROQ_MODEL_ADVANCED`). Leave `ADMIN_*` blank unless running `seed:admin`.
 - `client/.env`: only expose public `VITE_*` variables (`VITE_API_URL`, `VITE_WS_URL`). Never put backend secrets in `client/.env`.
 
 ## Run Commands

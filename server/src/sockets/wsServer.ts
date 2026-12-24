@@ -10,8 +10,10 @@ import { UserModel } from '../models/User.js';
 import {
   type MatchBallListener,
   type MatchChatListener,
+  type MatchCommentaryListener,
   matchEventBus,
   type MatchEventBus,
+  type MatchInningsSummaryListener,
   type MatchSettledListener
 } from '../services/matchEventBus.js';
 import {
@@ -37,6 +39,8 @@ interface ConnectionRecord {
   matchId: string;
   listener: MatchBallListener;
   chatListener: MatchChatListener;
+  commentaryListener: MatchCommentaryListener;
+  summaryListener: MatchInningsSummaryListener;
   settledListener: MatchSettledListener;
   cleanupDone: boolean;
 }
@@ -339,6 +343,16 @@ export class WicketPulseWsServer {
       });
     };
 
+    const commentaryListener: MatchCommentaryListener = (commentaryEvent) => {
+      if (connState.phase === 'CLOSED' || socket.readyState !== WebSocket.OPEN) return;
+      this.sendJson(socket, commentaryEvent);
+    };
+
+    const summaryListener: MatchInningsSummaryListener = (summaryEvent) => {
+      if (connState.phase === 'CLOSED' || socket.readyState !== WebSocket.OPEN) return;
+      this.sendJson(socket, summaryEvent);
+    };
+
     const settledListener: MatchSettledListener = (settledEvent) => {
       if (connState.phase === 'CLOSED' || socket.readyState !== WebSocket.OPEN) return;
       this.sendJson(socket, settledEvent);
@@ -349,6 +363,8 @@ export class WicketPulseWsServer {
       matchId,
       listener,
       chatListener,
+      commentaryListener,
+      summaryListener,
       settledListener,
       cleanupDone: false
     };
@@ -381,8 +397,10 @@ export class WicketPulseWsServer {
     // CRITICAL: Subscribe to event bus BEFORE querying MongoDB so no event slips between replay and live
     await Promise.all([
       this.eventBus.subscribe(matchId, listener),
-      this.eventBus.subscribeChat(matchId, chatListener)
+      this.eventBus.subscribeChat(matchId, chatListener),
+      this.eventBus.subscribeCommentary(matchId, commentaryListener)
     ]);
+    this.eventBus.subscribeInningsSummary(matchId, summaryListener);
     this.eventBus.subscribeSettled(matchId, settledListener);
 
     if (socket.readyState !== WebSocket.OPEN) {
@@ -497,10 +515,12 @@ export class WicketPulseWsServer {
       this.matchCounts.set(record.matchId, currentCount - 1);
     }
 
+    this.eventBus.unsubscribeInningsSummary(record.matchId, record.summaryListener);
     this.eventBus.unsubscribeSettled(record.matchId, record.settledListener);
     await Promise.all([
       this.eventBus.unsubscribe(record.matchId, record.listener),
-      this.eventBus.unsubscribeChat(record.matchId, record.chatListener)
+      this.eventBus.unsubscribeChat(record.matchId, record.chatListener),
+      this.eventBus.unsubscribeCommentary(record.matchId, record.commentaryListener)
     ]);
   }
 

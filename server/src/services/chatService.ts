@@ -6,20 +6,19 @@ import { MatchModel } from '../models/Match.js';
 import { AppError } from '../utils/AppError.js';
 import type { ChatMessageBody } from '../utils/validation.js';
 import { evaluateChatAchievements } from './achievementService.js';
+import { moderationService as defaultModerationService } from './ai/aiRuntime.js';
+import type { ModerationService } from './ai/moderationService.js';
 import { matchEventBus } from './matchEventBus.js';
 
 const RATE_LIMIT_MAX_MESSAGES = 5;
 const RATE_LIMIT_WINDOW_MS = 10_000;
 const DUPLICATE_TEXT_WINDOW_MS = 3_000;
 
-/**
- * Deterministic Phase 5 basic moderation word/pattern list.
- * (Full AI moderation via Gemini/Groq belongs strictly to Phase 6.)
- */
-const BLOCKED_PATTERNS: readonly RegExp[] = [
-  /\b(fuck|shit|bitch|asshole|bastard|idiot|stupid\s+idiot|kill\s+yourself|slur)\b/i,
-  /(https?:\/\/\S+){2,}/i
-];
+let activeModerationService: ModerationService = defaultModerationService;
+
+export function setModerationServiceForTesting(service: ModerationService | null): void {
+  activeModerationService = service ?? defaultModerationService;
+}
 
 const userTimestamps = new Map<string, number[]>();
 const lastUserText = new Map<string, { normalized: string; ts: number }>();
@@ -43,18 +42,6 @@ function checkRateLimit(userId: string, nowMs: number): void {
 
   recent.push(nowMs);
   userTimestamps.set(userId, recent);
-}
-
-function checkBasicModeration(text: string): void {
-  for (const pattern of BLOCKED_PATTERNS) {
-    if (pattern.test(text)) {
-      throw new AppError(
-        'Message rejected by community moderation policy',
-        HTTP_STATUS.UNPROCESSABLE_ENTITY,
-        'MODERATION_REJECTED'
-      );
-    }
-  }
 }
 
 export async function getMatchChatHistory(
@@ -116,7 +103,16 @@ export async function postMatchChatMessage(
   }
 
   checkRateLimit(user.id, nowMs);
-  checkBasicModeration(normalizedText);
+
+  // M5: Hybrid deterministic + AI moderation (fail closed with 503 if AI providers unavailable)
+  const moderation = await activeModerationService.moderate(normalizedText);
+  if (!moderation.allowed) {
+    throw new AppError(
+      moderation.reason ?? 'Message rejected by community moderation policy',
+      HTTP_STATUS.UNPROCESSABLE_ENTITY,
+      'MODERATION_REJECTED'
+    );
+  }
 
   // Prevent rapid identical spam
   const prev = lastUserText.get(`${matchId}:${user.id}`);

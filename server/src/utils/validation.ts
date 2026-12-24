@@ -274,3 +274,15 @@ export const chatHistoryQuerySchema = z.object({
     .datetime({ message: 'Query parameter "before" must be a valid ISO-8601 datetime' })
     .optional()
 });
+
+/* -------------------- Phase 6: Ask the Match Schema -------------------- */
+
+export const askQuestionSchema = z.object({
+  question: z
+    .string({ required_error: 'Question is required' })
+    .trim()
+    .min(3, 'Question must be at least 3 characters')
+    .max(300, 'Question must be at most 300 characters')
+});
+
+export type AskQuestionBody = z.infer<typeof askQuestionSchema>;

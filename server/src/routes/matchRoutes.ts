@@ -9,6 +9,7 @@ import {
   simulateMatchHandler,
   updateMatchHandler
 } from '../controllers/matchController.js';
+import { askMatchHandler, getMatchSummariesHandler } from '../controllers/aiController.js';
 import {
   getMatchChatHandler,
   getMatchLeaderboardHandler,
@@ -20,6 +21,7 @@ import {
 import { createAuthMiddleware } from '../middleware/auth.js';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate.js';
 import {
+  askQuestionSchema,
   ballsQuerySchema,
   chatHistoryQuerySchema,
   chatMessageBodySchema,
@@ -88,6 +90,20 @@ export function createMatchRouter(env: AppEnv): Router {
     validateParams(matchIdParamSchema),
     validateBody(chatMessageBodySchema),
     postMatchChatHandler
+  );
+
+  // Phase 6: Ask the Match (M6-B) & AI Innings Summaries (G2)
+  router.post(
+    '/:id/ask',
+    requireAuth,
+    validateParams(matchIdParamSchema),
+    validateBody(askQuestionSchema),
+    askMatchHandler
+  );
+  router.get(
+    '/:id/summaries',
+    validateParams(matchIdParamSchema),
+    getMatchSummariesHandler
   );
 
   // Admin-only match management & simulator control

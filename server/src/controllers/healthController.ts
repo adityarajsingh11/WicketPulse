@@ -3,6 +3,7 @@ import type { HealthResponse, ReadinessResponse } from '@shared/types';
 import { getDatabaseStatus } from '../config/database.js';
 import type { AppEnv } from '../config/env.js';
 import { HTTP_STATUS } from '../constants/httpStatus.js';
+import { aiService } from '../services/ai/aiRuntime.js';
 import { matchEventBus } from '../services/matchEventBus.js';
 
 /**
@@ -29,6 +30,7 @@ export function createReadinessController(env: AppEnv): RequestHandler {
       uptimeSeconds: Math.floor(process.uptime()),
       database,
       redis,
+      ai: aiService.getUsageSnapshot(),
       integrations: {
         jwt: env.integrations.jwtConfigured ? 'configured' : 'not_configured',
         redis: !redis.configured
@@ -36,8 +38,8 @@ export function createReadinessController(env: AppEnv): RequestHandler {
           : redis.connected
             ? 'connected'
             : 'disconnected',
-        gemini: env.integrations.geminiConfigured ? 'configured_pending_phase_6' : 'not_configured',
-        groq: env.integrations.groqConfigured ? 'configured_pending_phase_6' : 'not_configured'
+        gemini: env.integrations.geminiConfigured ? 'configured' : 'not_configured',
+        groq: env.integrations.groqConfigured ? 'configured' : 'not_configured'
       }
     };
 

@@ -77,8 +77,7 @@ export function SystemStatusPage() {
         <div className="surface-card p-6">
           <h2 className="text-sm font-semibold text-zinc-100">Deferred Integrations</h2>
           <ul className="mt-3 space-y-1.5 text-xs text-zinc-400">
-            <li>Predictions, Leaderboard &amp; Chat Moderation — Phase 5</li>
-            <li>Gemini / Groq Commentary &amp; Ask the Match — Phase 6</li>
+            <li>UI Polish, End-to-End Testing &amp; Deployment — Phase 7</li>
           </ul>
         </div>
       </div>

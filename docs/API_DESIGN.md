@@ -106,11 +106,24 @@ Returns HTTP `200` when MongoDB is connected, or HTTP `503` when MongoDB is unco
 - Basic Phase 5 moderation: abusive/spam patterns rejected with **`422 MODERATION_REJECTED`** (AI moderation arrives in Phase 6).
 - Persists to MongoDB before broadcasting `type: "chat"` over WebSocket & Redis Pub/Sub.
 
-## Mandatory Planned Endpoints (Phase 6)
+### AI Intelligence Endpoints (Implemented in Phase 6)
 
-| Method | Path | Auth / Role | Required Contract |
-|---|---|---|---|
-| `POST` | `/api/matches/:id/ask` | Auth | Grounded strictly in verified stored MongoDB statistics. Public response **exact** `{ "answer": "..." }` |
+#### `POST /api/matches/:id/ask` *(Auth — M6-B)*
+- Body: `{ "question": "..." }` (3–300 chars).
+- Returns HTTP `200` with **exact** top-level structure: `{ "answer": "..." }`.
+- Grounded strictly in verified stored MongoDB statistics (score, top scorer, wickets, run rate, player figures, match status). Refuses unanswerable questions safely. Rate limit: 10 requests / 60s per user (`429`).
+
+#### `GET /api/matches/:id/summaries` *(Public — G2)*
+- Returns `{ "matchId": "...", "summaries": [ { "id", "cycle", "innings", "battingCode", "bowlingCode", "runs", "wickets", "overs", "summary", "highlights": [3 items], "source": "gemini" | "groq" | "fallback", "isAiGenerated", "model", "generatedAt" } ] }`.
+
+#### Phase 6 WebSocket Additions
+- `commentary`: `{ "type": "commentary", "matchId", "seq", "commentary", "commentaryStatus": "ready", "commentarySource": "gemini" | "groq" | "fallback", "isAiGenerated", "ts" }`
+- `innings_summary`: `{ "type": "innings_summary", "matchId", "summary": { ...InningsAiSummary }, "ts" }`
+
+#### Chat Moderation Update (`POST /api/matches/:id/chat` — M5)
+- Deterministic pre-filter + AI moderation (`light` tier: Gemini Flash-Lite -> Groq GPT-OSS 20B) with verdict caching.
+- Abusive/inappropriate messages -> **`422 MODERATION_REJECTED`** (never persisted/broadcast).
+- Both AI providers unavailable -> **fail closed with `503 MODERATION_UNAVAILABLE`** (never persisted/broadcast).
 
 ## WebSocket Protocol (Implemented in Phase 4)
 - **Endpoint:** `ws://<host>/ws?matchId=<matchId>&since=<sequence>[&token=<jwt>]`

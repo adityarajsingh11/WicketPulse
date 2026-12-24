@@ -2,6 +2,7 @@ import http from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase, getDatabaseStatus } from './config/database.js';
 import { env } from './config/env.js';
+import { commentaryWorker } from './services/ai/aiRuntime.js';
 import { matchEventBus } from './services/matchEventBus.js';
 import { RedisPubSubService } from './services/redisPubSub.js';
 import { simulatorManager } from './services/simulatorService.js';
@@ -71,6 +72,7 @@ function shutdown(signal: NodeJS.Signals): void {
   server.close(() => {
     void (async () => {
       try {
+        commentaryWorker.stop();
         await simulatorManager.stopAll();
         if (wsServer) {
           await wsServer.close();

@@ -13,7 +13,7 @@ export interface RoadmapPhase {
 export const BRAND: BrandConfig = Object.freeze({
   name: 'WicketPulse',
   tagline: 'Every Ball. Every Moment. Every Pulse.',
-  phaseLabel: 'Phase 5 Predictions & Community'
+  phaseLabel: 'Phase 6 AI Intelligence'
 });
 
 export const API_ENDPOINTS = Object.freeze({
@@ -32,7 +32,7 @@ export const ROADMAP_PHASES: readonly RoadmapPhase[] = Object.freeze([
   { id: 2, title: 'Authentication & Matches', status: 'done' },
   { id: 3, title: 'Cricket Engine & Demo Simulator', status: 'done' },
   { id: 4, title: 'Real-time WebSocket Stream', status: 'done' },
-  { id: 5, title: 'Predictions & Fan Community', status: 'active' },
-  { id: 6, title: 'AI Commentary & Ask the Match', status: 'planned' },
+  { id: 5, title: 'Predictions & Fan Community', status: 'done' },
+  { id: 6, title: 'AI Commentary & Ask the Match', status: 'active' },
   { id: 7, title: 'UI Polish, Testing & Deployment', status: 'planned' }
 ]);

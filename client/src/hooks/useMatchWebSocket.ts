@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   BallEvent,
   ChatMessage,
+  InningsAiSummary,
   Match,
+  WsCommentaryMessage,
   WsConnectionStatus,
   WsPredictionSettledMessage
 } from '@shared/types';
@@ -18,6 +20,8 @@ export interface UseMatchWebSocketOptions {
   getLastSeq: () => number;
   onConnected?: (match: Match, broadcastMode: 'redis_pubsub' | 'local_fallback') => void;
   onBall: (ball: BallEvent) => void;
+  onCommentary?: (commentary: WsCommentaryMessage) => void;
+  onInningsSummary?: (summary: InningsAiSummary) => void;
   onChatMessage?: (message: ChatMessage) => void;
   onPredictionSettled?: (event: WsPredictionSettledMessage) => void;
   onReplayComplete?: (replayedCount: number, latestSeq: number) => void;
@@ -43,6 +47,8 @@ export function useMatchWebSocket({
   getLastSeq,
   onConnected,
   onBall,
+  onCommentary,
+  onInningsSummary,
   onChatMessage,
   onPredictionSettled,
   onReplayComplete,
@@ -57,6 +63,8 @@ export function useMatchWebSocket({
     getLastSeq,
     onConnected,
     onBall,
+    onCommentary,
+    onInningsSummary,
     onChatMessage,
     onPredictionSettled,
     onReplayComplete,
@@ -66,6 +74,8 @@ export function useMatchWebSocket({
     getLastSeq,
     onConnected,
     onBall,
+    onCommentary,
+    onInningsSummary,
     onChatMessage,
     onPredictionSettled,
     onReplayComplete,
@@ -158,6 +168,16 @@ export function useMatchWebSocket({
 
         if (msg.type === 'ball') {
           callbacksRef.current.onBall(msg);
+          return;
+        }
+
+        if (msg.type === 'commentary') {
+          callbacksRef.current.onCommentary?.(msg);
+          return;
+        }
+
+        if (msg.type === 'innings_summary') {
+          callbacksRef.current.onInningsSummary?.(msg.summary);
           return;
         }
 

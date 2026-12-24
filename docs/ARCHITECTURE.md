@@ -78,7 +78,15 @@ Express + Node.js HTTP Server (Render)
 - Match-specific chat persisted in `chat_messages` **before** publishing to Redis Pub/Sub channel `wicketpulse:match:<matchId>:chat` and local WebSocket rooms.
 - Enforces **5 messages / 10 seconds per user** (`429 RATE_LIMITED`), basic deterministic moderation (`422 MODERATION_REJECTED`; full AI moderation deferred to Phase 6), duplicate suppression via `clientMessageId` and rapid-repeat window, and cursor-paginated history.
 
-## Planned Future Integrations (Phase 6)
+## Implemented AI Intelligence Layer (Phase 6)
+
+### Centralized AI Orchestrator (`server/src/services/ai/`)
+- **`aiService.ts`:** Single configurable service using `@google/genai` (Gemini primary: `gemini-2.5-flash-lite` for light tasks, `gemini-2.5-flash` for advanced tasks) and Groq backup (native `fetch` to OpenAI-compatible API with `openai/gpt-oss-20b` / `openai/gpt-oss-120b`).
+- **`usageTracker.ts`:** Sliding-window RPM, RPD, TPM, prompt/completion/total token tracking, rate-limit hit counters, and per-provider circuit breaker (`CLOSED` -> `OPEN` on 429 or 3 consecutive failures -> `HALF_OPEN` after 60s cooldown).
+- **M5 Hybrid Chat Moderation (`moderationService.ts`):** Fast deterministic pre-filter (`422`) -> Redis/memory cached verdict -> AI light-tier classification (`422` when abusive). **Fails closed with HTTP `503 MODERATION_UNAVAILABLE`** when both Gemini and Groq are unavailable.
+- **M6-A Async Ball Commentary (`commentaryWorker.ts`):** Fire-and-forget background queue with bounded concurrency (`AI_COMMENTARY_CONCURRENCY`), `(matchId, seq)` deduplication, retry backoff, and deterministic fallback clearly marked `isAiGenerated: false`, `commentarySource: "fallback"`. Never blocks live scoring, MongoDB commit, or WebSocket `type: "ball"` delivery. Updates MongoDB and broadcasts `type: "commentary"` over Redis Pub/Sub + WebSocket.
+- **M6-B Ask the Match (`askMatchService.ts`):** Fetches verified statistics from MongoDB (`MatchModel` + `BallEventModel`), enforces strict anti-hallucination prompting, refuses unanswerable questions, and returns exact `{ "answer": "..." }`. Uses deterministic verified-stats fallback if both providers are unavailable.
+- **G2 AI Innings Summary (`inningsSummaryService.ts`):** Automatically runs asynchronously on innings completion, persists to `innings_summaries` with unique `{ matchId, cycle, innings }`, enforces **exactly 3 highlights**, safely skips when no ball data exists, and broadcasts `type: "innings_summary"` over WebSocket.
 
 ### AI Orchestrator (Phase 6)
 - **Primary:** Google Gemini (`@google/genai`, free tier).

@@ -11,14 +11,25 @@ import {
   WifiOff
 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
-import type { BallEvent, ChatMessage, InningsSummary, Match, WsConnectionStatus } from '@shared/types';
+import type {
+  BallEvent,
+  ChatMessage,
+  InningsAiSummary,
+  InningsSummary,
+  Match,
+  WsCommentaryMessage,
+  WsConnectionStatus
+} from '@shared/types';
+import { AskMatchPanel } from '../components/AskMatchPanel';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
+import { InningsSummaryPanel } from '../components/InningsSummaryPanel';
 import { LoadingState } from '../components/LoadingState';
 import { MatchChatPanel } from '../components/MatchChatPanel';
 import { MatchPredictionsPanel } from '../components/MatchPredictionsPanel';
 import { useAuth } from '../context/AuthContext';
 import { useMatchWebSocket } from '../hooks/useMatchWebSocket';
+import { fetchInningsSummaries } from '../services/aiService';
 import { isNormalizedApiError } from '../services/apiClient';
 import { fetchMatchBalls, fetchMatchById, simulateMatch } from '../services/matchService';
 
@@ -225,8 +236,12 @@ export function MatchCentrePage() {
   const [balls, setBalls] = useState<BallEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'feed' | 'scorecard' | 'predictions' | 'chat'>('feed');
+  const [activeTab, setActiveTab] = useState<
+    'feed' | 'scorecard' | 'predictions' | 'chat' | 'ask' | 'summary'
+  >('feed');
   const [liveChatMessages, setLiveChatMessages] = useState<ChatMessage[]>([]);
+  const [summaries, setSummaries] = useState<InningsAiSummary[]>([]);
+  const [summariesLoading, setSummariesLoading] = useState(false);
   const [predictionRefreshSignal, setPredictionRefreshSignal] = useState(0);
   const [simBusy, setSimBusy] = useState(false);
   const [simError, setSimError] = useState<string | null>(null);
@@ -294,7 +309,13 @@ export function MatchCentrePage() {
     setBalls([]);
     setLoading(true);
     void syncMatch(true);
-  }, [syncMatch]);
+
+    setSummariesLoading(true);
+    fetchInningsSummaries(matchId)
+      .then((list) => setSummaries(list))
+      .catch(() => setSummaries([]))
+      .finally(() => setSummariesLoading(false));
+  }, [matchId, syncMatch]);
 
   const handleWsBall = useCallback(
     (ball: BallEvent) => {
@@ -344,6 +365,31 @@ export function MatchCentrePage() {
     [mergeBalls, refreshMatchSnapshot]
   );
 
+  const handleWsCommentary = useCallback((update: WsCommentaryMessage) => {
+    setBalls((prev) =>
+      prev.map((ball) =>
+        ball.seq === update.seq
+          ? {
+              ...ball,
+              commentary: update.commentary,
+              commentaryStatus: 'ready',
+              commentarySource: update.commentarySource,
+              isAiGenerated: update.isAiGenerated
+            }
+          : ball
+      )
+    );
+  }, []);
+
+  const handleWsSummary = useCallback((incoming: InningsAiSummary) => {
+    setSummaries((prev) => {
+      const filtered = prev.filter((item) => item.id !== incoming.id);
+      return [incoming, ...filtered].sort(
+        (a, b) => b.cycle - a.cycle || a.innings - b.innings
+      );
+    });
+  }, []);
+
   const { status: wsStatus, broadcastMode } = useMatchWebSocket({
     matchId,
     enabled: !loading && !errorMessage && Boolean(match),
@@ -352,6 +398,8 @@ export function MatchCentrePage() {
       setMatch(snapshot);
     },
     onBall: handleWsBall,
+    onCommentary: handleWsCommentary,
+    onInningsSummary: handleWsSummary,
     onChatMessage: (chatMsg) => {
       setLiveChatMessages((prev) => [...prev.slice(-99), chatMsg]);
     },
@@ -644,7 +692,9 @@ export function MatchCentrePage() {
             { key: 'feed', label: `Live Ball Feed (${balls.length})` },
             { key: 'scorecard', label: 'Scorecard' },
             { key: 'predictions', label: 'Predictions' },
-            { key: 'chat', label: 'Live Chat' }
+            { key: 'chat', label: 'Live Chat' },
+            { key: 'ask', label: 'Ask the Match' },
+            { key: 'summary', label: `Summary (${summaries.length})` }
           ] as const
         ).map((tab) => (
           <button
@@ -695,6 +745,24 @@ export function MatchCentrePage() {
                     <p className="text-sm font-medium text-zinc-100">
                       {ball.bowler} to {ball.batter} — {describeBall(ball)}
                     </p>
+                    {ball.commentary ? (
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+                        <span className="text-zinc-300">{ball.commentary}</span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                            ball.isAiGenerated
+                              ? 'border-pulse-500/40 bg-pulse-500/10 text-pulse-lime'
+                              : 'border-zinc-700 bg-zinc-800/70 text-zinc-400'
+                          }`}
+                        >
+                          {ball.isAiGenerated
+                            ? `AI · ${ball.commentarySource ?? 'ai'}`
+                            : 'Fallback'}
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-zinc-500">Generating commentary...</p>
+                    )}
                   </div>
                 </article>
               );
@@ -714,8 +782,12 @@ export function MatchCentrePage() {
         </section>
       ) : activeTab === 'predictions' ? (
         <MatchPredictionsPanel match={match} refreshSignal={predictionRefreshSignal} />
-      ) : (
+      ) : activeTab === 'chat' ? (
         <MatchChatPanel matchId={match.id} incomingMessages={liveChatMessages} />
+      ) : activeTab === 'ask' ? (
+        <AskMatchPanel matchId={match.id} />
+      ) : (
+        <InningsSummaryPanel summaries={summaries} loading={summariesLoading} />
       )}
     </div>
   );

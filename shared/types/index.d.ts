@@ -445,8 +445,8 @@ export interface RedisStatus {
 export interface IntegrationStatuses {
   jwt: 'configured' | 'not_configured';
   redis: 'connected' | 'disconnected' | 'not_configured';
-  gemini: 'configured_pending_phase_6' | 'not_configured';
-  groq: 'configured_pending_phase_6' | 'not_configured';
+  gemini: 'configured' | 'not_configured';
+  groq: 'configured' | 'not_configured';
 }
 
 export interface ReadinessResponse {
@@ -455,7 +455,60 @@ export interface ReadinessResponse {
   uptimeSeconds: number;
   database: DatabaseStatus;
   redis?: RedisStatus;
+  ai?: AiUsageSnapshot;
   integrations: IntegrationStatuses;
+}
+
+/* -------------------- AI Intelligence (Phase 6) -------------------- */
+
+export type AiProvider = 'gemini' | 'groq';
+export type AiTaskTier = 'light' | 'advanced';
+export type AiCircuitState = 'CLOSED' | 'OPEN' | 'HALF_OPEN';
+
+export interface AiProviderUsage {
+  provider: AiProvider;
+  configured: boolean;
+  circuitState: AiCircuitState;
+  rpm: number;
+  rpd: number;
+  tpm: number;
+  totalRequests: number;
+  totalSuccesses: number;
+  totalFailures: number;
+  rateLimitHits: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  lastError: string | null;
+}
+
+export interface AiUsageSnapshot {
+  providers: Record<AiProvider, AiProviderUsage>;
+  totalFallbacks: number;
+  commentaryQueueDepth: number;
+}
+
+export interface InningsAiSummary {
+  id: string;
+  matchId: string;
+  cycle: number;
+  innings: 1 | 2;
+  battingCode: string;
+  bowlingCode: string;
+  runs: number;
+  wickets: number;
+  overs: string;
+  summary: string;
+  highlights: [string, string, string];
+  source: CommentarySource;
+  isAiGenerated: boolean;
+  model: string | null;
+  generatedAt: string;
+}
+
+export interface InningsSummariesResponse {
+  matchId: string;
+  summaries: InningsAiSummary[];
 }
 
 /* -------------------- WebSocket Protocol (Phase 4) -------------------- */
@@ -510,9 +563,29 @@ export interface WsPredictionSettledMessage {
   ts: string;
 }
 
+export interface WsCommentaryMessage {
+  type: 'commentary';
+  matchId: string;
+  seq: number;
+  commentary: string;
+  commentaryStatus: 'ready';
+  commentarySource: CommentarySource;
+  isAiGenerated: boolean;
+  ts: string;
+}
+
+export interface WsInningsSummaryMessage {
+  type: 'innings_summary';
+  matchId: string;
+  summary: InningsAiSummary;
+  ts: string;
+}
+
 export type WsServerMessage =
   | WsConnectedMessage
   | BallEvent
+  | WsCommentaryMessage
+  | WsInningsSummaryMessage
   | WsReplayCompleteMessage
   | WsChatMessage
   | WsPredictionSettledMessage
@@ -540,6 +613,15 @@ export interface ChatEventEnvelope {
   originInstanceId: string;
   matchId: string;
   message: ChatMessage;
+  publishedAt: string;
+}
+
+export interface CommentaryEventEnvelope {
+  eventId: string;
+  originInstanceId: string;
+  matchId: string;
+  seq: number;
+  commentary: WsCommentaryMessage;
   publishedAt: string;
 }
 

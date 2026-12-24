@@ -22,7 +22,14 @@ const envSchema = z.object({
   JWT_SECRET: z.string().trim().optional().default(''),
   JWT_EXPIRES_IN: z.string().trim().min(1).default('7d'),
   GEMINI_API_KEY: z.string().trim().optional().default(''),
+  GEMINI_MODEL_LIGHT: z.string().trim().min(1).default('gemini-2.5-flash-lite'),
+  GEMINI_MODEL_ADVANCED: z.string().trim().min(1).default('gemini-2.5-flash'),
   GROQ_API_KEY: z.string().trim().optional().default(''),
+  GROQ_MODEL_LIGHT: z.string().trim().min(1).default('openai/gpt-oss-20b'),
+  GROQ_MODEL_ADVANCED: z.string().trim().min(1).default('openai/gpt-oss-120b'),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(500).max(30000).default(8000),
+  AI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+  AI_COMMENTARY_CONCURRENCY: z.coerce.number().int().min(1).max(10).default(2),
   REDIS_URL: z.string().trim().optional().default(''),
   JSON_BODY_LIMIT: z.string().trim().min(1).default('1mb'),
   SIM_INTERVAL_MS: z.coerce.number().int().min(500).max(3000).default(3000),
@@ -39,6 +46,18 @@ export interface IntegrationConfig {
   readonly geminiConfigured: boolean;
   readonly groqConfigured: boolean;
   readonly redisConfigured: boolean;
+}
+
+export interface AiConfig {
+  readonly geminiApiKey: string;
+  readonly geminiModelLight: string;
+  readonly geminiModelAdvanced: string;
+  readonly groqApiKey: string;
+  readonly groqModelLight: string;
+  readonly groqModelAdvanced: string;
+  readonly timeoutMs: number;
+  readonly maxRetries: number;
+  readonly commentaryConcurrency: number;
 }
 
 export interface AppEnv {
@@ -58,6 +77,7 @@ export interface AppEnv {
   readonly isRedisConfigured: boolean;
   readonly simIntervalMs: number;
   readonly demoSimAutostart: boolean;
+  readonly ai: AiConfig;
   readonly integrations: IntegrationConfig;
 }
 
@@ -119,6 +139,17 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     isRedisConfigured: Boolean(data.REDIS_URL),
     simIntervalMs: data.SIM_INTERVAL_MS,
     demoSimAutostart: data.DEMO_SIM_AUTOSTART === 'true' && data.NODE_ENV !== 'test',
+    ai: Object.freeze({
+      geminiApiKey: data.GEMINI_API_KEY,
+      geminiModelLight: data.GEMINI_MODEL_LIGHT,
+      geminiModelAdvanced: data.GEMINI_MODEL_ADVANCED,
+      groqApiKey: data.GROQ_API_KEY,
+      groqModelLight: data.GROQ_MODEL_LIGHT,
+      groqModelAdvanced: data.GROQ_MODEL_ADVANCED,
+      timeoutMs: data.AI_TIMEOUT_MS,
+      maxRetries: data.AI_MAX_RETRIES,
+      commentaryConcurrency: data.AI_COMMENTARY_CONCURRENCY
+    }),
     integrations: Object.freeze({
       jwtConfigured: isJwtConfigured,
       geminiConfigured: Boolean(data.GEMINI_API_KEY),
