@@ -1,20 +1,21 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
         pitch: {
-          950: '#070a09',
-          900: '#0b100e',
-          850: '#101714',
-          800: '#151f1b',
-          700: '#1e2b26'
+          950: 'rgb(var(--wp-pitch-950) / <alpha-value>)',
+          900: 'rgb(var(--wp-pitch-900) / <alpha-value>)',
+          850: 'rgb(var(--wp-pitch-850) / <alpha-value>)',
+          800: 'rgb(var(--wp-pitch-800) / <alpha-value>)',
+          700: 'rgb(var(--wp-pitch-700) / <alpha-value>)'
         },
         pulse: {
-          400: '#4ade80',
-          500: '#22c55e',
-          lime: '#a3e635'
+          400: 'rgb(var(--wp-pulse-400) / <alpha-value>)',
+          500: 'rgb(var(--wp-pulse-500) / <alpha-value>)',
+          lime: 'rgb(var(--wp-pulse-lime) / <alpha-value>)'
         }
       },
       fontFamily: {

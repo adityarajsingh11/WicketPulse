@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: wicketpulse-api
+    runtime: node
+    rootDir: .
+    buildCommand: npm install && npm --prefix server run build
+    startCommand: npm --prefix server run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CLIENT_URL
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL_LIGHT
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_MODEL_ADVANCED
+        value: gemini-3.6-flash
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL_LIGHT
+        value: openai/gpt-oss-20b
+      - key: GROQ_MODEL_ADVANCED
+        value: openai/gpt-oss-120b
+      - key: DEMO_SIM_AUTOSTART
+        value: "true"

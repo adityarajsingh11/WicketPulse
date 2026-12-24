@@ -1,7 +1,7 @@
 # WicketPulse — Implementation Status
 
-> Last updated: 2026-12-24
-> Overall state: **Phase 6 Implemented & Automated-Verified — Pending Manual Browser Check (Phase 7 Not Started)**
+> Last updated: 2026-12-25
+> Overall state: **Phase 7: IMPLEMENTED (Pending Final Manual Verification)**
 
 ## Locked Stack & Decisions
 - Frontend: React 18, Vite 6, **TypeScript (strict)**, Tailwind CSS 3, React Router, Framer Motion, Lucide React, Axios (`recharts` deferred until charts are needed)
@@ -24,8 +24,8 @@
 | 3 | Cricket Engine & Live Simulator | **COMPLETED** | Vitest + Supertest + `mongodb-memory-server` (34/34), live Atlas restart-resume verified | Pure TS engine, monotonic `seq`, Mongo lease lock |
 | 4 | Real-time WebSocket System + Redis Pub/Sub | **IMPLEMENTED (Pending Manual Browser Check)** | Vitest + Supertest + `mongodb-memory-server` (41/41), live Atlas + Redis `connected` | Manual two-browser Chrome check pending |
 | 5 | Predictions & Fan Community | **IMPLEMENTED (Pending Manual Browser Check)** | Vitest + Supertest + `mongodb-memory-server` (46/46) | Role-based visibility & admin settlement verified |
-| 6 | AI Intelligence Integration | **IMPLEMENTED (Pending Manual Browser Check)** | Vitest + Supertest + `mongodb-memory-server` (**51/51 passed** across 8 files, **0 unhandled errors**), strict `tsc` typecheck (`exit 0`), full server & client build | `GEMINI_API_KEY` and `GROQ_API_KEY` are currently empty in `server/.env`; live provider calls remain unverified until keys are added |
-| 7 | Premium UI, Testing & Deployment | NOT STARTED | NONE | Waiting for user approval |
+| 6 | AI Intelligence Integration | **COMPLETED** | Vitest + Supertest + `mongodb-memory-server` (**53/53 passed** across 8 files, **0 unhandled errors**), live Gemini/Groq probes | Updated to `gemini-3.5-flash-lite` / `gemini-3.6-flash`, fixed Groq `gpt-oss` reasoning/content parsing & circuit-breaker recovery |
+| 7 | Premium UI, Testing & Deployment | **Phase 7: IMPLEMENTED (Pending Final Manual Verification)** | `npm run typecheck` (`exit 0`), `npm test` (**53/53**), `npm run build` (`exit 0`) | Dark/Light/System theme, mobile nav, SystemStatus readiness/AI telemetry, `vercel.json` + `render.yaml` |
 
 ## Phase 6 Checklist
 ### Completed & Verified
@@ -42,7 +42,15 @@
 - [x] `npm run build`: **passed (`exit 0`)**
 - [x] `npm test`: **8 test files passed (8), 51/51 tests passed, 0 unhandled errors**
 
-### Pending Verification / Limitations
-- [ ] Add valid `GEMINI_API_KEY` and/or `GROQ_API_KEY` to `server/.env` to verify live cloud AI responses (currently both keys are unset, so chat moderation intentionally fails closed with `503` while commentary/ask/summary use labelled deterministic fallbacks).
-- [ ] Manual browser check of live commentary badges, Ask the Match tab, and Innings Summary tab on `/matches/demo`.
-- [ ] Phase 7 (UI polish, end-to-end verification, and Vercel/Render deployment) intentionally not started.
+## Phase 7 Checklist
+### Completed & Verified
+- [x] **Dark / Light / System Theme System:** `ThemeContext.tsx` + `tailwind.config.js` CSS-variable tokens + `index.css` accessible light/dark contrast overrides + `localStorage` persistence (`wicketpulse_theme`) + synchronous pre-paint script in `client/index.html` to prevent FOUC
+- [x] **Responsive Navigation & Theme Switcher:** `MainLayout.tsx` updated with 3-state theme toggle (`Dark` / `Light` / `System`) and mobile drawer menu
+- [x] **System Diagnostics Upgrade:** `SystemStatusPage.tsx` now surfaces `/api/health`, `/api/health/ready` (MongoDB, Redis, Gemini, Groq), and live AI telemetry (RPM/RPD/tokens/circuit state)
+- [x] **Deployment Preparation:** `client/vercel.json` (SPA rewrites), `render.yaml` (backend build/start/health check), `app.set('trust proxy', 1)` in production, and documented setup steps in `README.md`
+- [x] `npm run typecheck`, `npm test` (53/53), and `npm run build` verified after final edits
+
+### Pending Manual Verification
+- [ ] Manual browser check of Dark, Light, and System themes across all pages on mobile and desktop viewports (and confirm zero theme flash on reload)
+- [ ] Manual end-to-end check of `/matches/demo` (live WS, commentary badges, Ask the Match, Innings Summary, Predictions, Live Chat)
+- [ ] Deploy to Render (backend) and Vercel (frontend) upon explicit user approval

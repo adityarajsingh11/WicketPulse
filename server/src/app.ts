@@ -10,6 +10,10 @@ import { createApiRouter } from './routes/index.js';
 export function createApp(runtimeEnv: AppEnv = defaultEnv): Express {
   const app = express();
 
+  if (runtimeEnv.isProduction) {
+    app.set('trust proxy', 1);
+  }
+
   app.disable('x-powered-by');
   app.use(helmet());
 

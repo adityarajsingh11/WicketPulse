@@ -4,7 +4,7 @@
 
 An AI-powered real-time cricket match centre built as a modular MERN monorepo.
 
-> **Current state:** Phase 6 (AI Intelligence Integration) implemented on top of Phases 1–5. Polish, end-to-end verification, and deployment are scheduled for Phase 7.
+> **Current state:** Phase 7 (FINAL — UI Polish, Dark/Light/System Theme, Testing & Deployment Preparation) implemented on top of Phases 1–6. Pending final manual browser and cloud deployment verification.
 
 ## Approved Stack
 
@@ -110,10 +110,27 @@ npm run build         # Compile backend (server/dist) and frontend (client/dist)
 npm --prefix server run seed:admin   # Trusted CLI to create/update an admin user
 ```
 
-## Documentation
+- **Documentation**
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - [docs/API_DESIGN.md](docs/API_DESIGN.md)
 - [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md)
 - [docs/DEVELOPMENT_GUIDE.md](docs/DEVELOPMENT_GUIDE.md)
 - [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)
+
+## Production Deployment Preparation (Render + Vercel)
+
+Do not deploy without verifying all environment variables and health checks:
+
+1. **MongoDB Atlas:** Create a cluster, database user, and IP allowlist (for Render, allow Render egress or `0.0.0.0/0` with strong credentials). Copy the `mongodb+srv://...` URI to `MONGODB_URI`.
+2. **Redis Cloud (Optional):** Create a free-tier Redis instance and copy the connection URI (`redis://...` or `rediss://...`) to `REDIS_URL` for multi-instance Pub/Sub and leaderboard/moderation caching.
+3. **Google Gemini & Groq:** Generate server-side API keys (`GEMINI_API_KEY`, `GROQ_API_KEY`). Default models: `gemini-3.5-flash-lite` (light), `gemini-3.6-flash` (advanced), `openai/gpt-oss-20b` (light), `openai/gpt-oss-120b` (advanced).
+4. **Backend on Render (`render.yaml`):**
+   - Build command: `npm install && npm --prefix server run build`
+   - Start command: `npm --prefix server run start`
+   - Health check path: `/api/health`
+   - Required env vars: `NODE_ENV=production`, `CLIENT_URL=https://<your-vercel-domain>`, `MONGODB_URI`, `JWT_SECRET`, plus optional `REDIS_URL`, `GEMINI_API_KEY`, `GROQ_API_KEY`.
+5. **Frontend on Vercel (`client/vercel.json`):**
+   - Root directory: `client`
+   - Build command: `npm run build`, Output directory: `dist` (SPA rewrites configured in `client/vercel.json`)
+   - Public env vars only: `VITE_API_URL=https://<your-render-domain>/api`, `VITE_WS_URL=wss://<your-render-domain>/ws`
