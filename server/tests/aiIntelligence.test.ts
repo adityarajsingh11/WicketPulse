@@ -27,8 +27,8 @@ import { WicketPulseWsServer } from '../src/sockets/wsServer.js';
 
 const baseAiConfig: AiConfig = {
   geminiApiKey: 'fake-gemini-key-for-unit-tests',
-  geminiModelLight: 'gemini-2.5-flash-lite',
-  geminiModelAdvanced: 'gemini-2.5-flash',
+  geminiModelLight: 'gemini-3.5-flash-lite',
+  geminiModelAdvanced: 'gemini-3.6-flash',
   groqApiKey: 'fake-groq-key-for-unit-tests',
   groqModelLight: 'openai/gpt-oss-20b',
   groqModelAdvanced: 'openai/gpt-oss-120b',
@@ -184,7 +184,7 @@ describe('Phase 6: AI Intelligence Integration', () => {
       prompt: 'prompt'
     });
     expect(lightRes.provider).toBe('gemini');
-    expect(lightRes.model).toBe('gemini-2.5-flash-lite');
+    expect(lightRes.model).toBe('gemini-3.5-flash-lite');
 
     const advancedRes = await ai.generate({
       task: 'innings_summary',
@@ -408,5 +408,182 @@ describe('Phase 6: AI Intelligence Integration', () => {
     expect(apiRes.status).toBe(200);
     expect(apiRes.body.summaries).toHaveLength(1);
     expect(apiRes.body.summaries[0].highlights).toHaveLength(3);
+  });
+
+  it('handles Groq gpt-oss response formats, rejects empty/malformed responses, and never counts empty responses as successes', async () => {
+    const originalFetch = globalThis.fetch;
+    const seenBodies: Array<Record<string, unknown>> = [];
+
+    try {
+      // 1. Empty content (e.g. reasoning consumed token budget) must fail and NOT count as success
+      globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                index: 0,
+                finish_reason: 'length',
+                message: { role: 'assistant', content: '', reasoning: 'internal chain of thought...' }
+              }
+            ],
+            usage: { prompt_tokens: 20, completion_tokens: 120, total_tokens: 140 }
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }) as typeof fetch;
+
+      const groqOnlyAi = new AiService({
+        ...baseAiConfig,
+        geminiApiKey: '',
+        maxRetries: 0
+      });
+
+      await expect(
+        groqOnlyAi.generate({
+          task: 'commentary',
+          tier: 'light',
+          systemInstruction: 'sys',
+          prompt: 'ball'
+        })
+      ).rejects.toThrow(/All AI providers unavailable/);
+
+      expect(seenBodies[0]?.model).toBe('openai/gpt-oss-20b');
+      expect(seenBodies[0]?.reasoning_effort).toBe('low');
+      expect(Number(seenBodies[0]?.max_completion_tokens ?? 0)).toBeGreaterThanOrEqual(1024);
+
+      const emptySnap = groqOnlyAi.getUsageSnapshot();
+      expect(emptySnap.providers.groq.totalSuccesses).toBe(0);
+      expect(emptySnap.providers.groq.totalFailures).toBe(1);
+
+      // 2. Malformed response (missing choices) must fail safely
+      globalThis.fetch = (async () =>
+        new Response(JSON.stringify({ error: { message: 'bad payload' } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })) as typeof fetch;
+
+      await expect(
+        groqOnlyAi.generate({
+          task: 'ask',
+          tier: 'advanced',
+          systemInstruction: 'sys',
+          prompt: 'who won?'
+        })
+      ).rejects.toThrow(/All AI providers unavailable/);
+      expect(groqOnlyAi.getUsageSnapshot().providers.groq.totalSuccesses).toBe(0);
+
+      // 3. Array content parts on advanced gpt-oss-120b model parse cleanly
+      globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+        seenBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                index: 0,
+                finish_reason: 'stop',
+                message: {
+                  role: 'assistant',
+                  content: [{ type: 'text', text: 'India leads by 12 runs.' }]
+                }
+              }
+            ],
+            usage: { prompt_tokens: 30, completion_tokens: 12, total_tokens: 42 }
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }) as typeof fetch;
+
+      const okRes = await groqOnlyAi.generate({
+        task: 'ask',
+        tier: 'advanced',
+        systemInstruction: 'sys',
+        prompt: 'status?'
+      });
+      expect(okRes.provider).toBe('groq');
+      expect(okRes.model).toBe('openai/gpt-oss-120b');
+      expect(okRes.text).toBe('India leads by 12 runs.');
+      expect(groqOnlyAi.getUsageSnapshot().providers.groq.totalSuccesses).toBe(1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('fails over immediately on Gemini 404, rejects empty Gemini text, and resets circuit breaker on config change', async () => {
+    let geminiCalls = 0;
+    let shouldReturn404 = true;
+
+    const ai = new AiService(
+      {
+        ...baseAiConfig,
+        geminiModelLight: 'gemini-2.5-flash-lite',
+        maxRetries: 2
+      },
+      {
+        retryBaseDelayMs: 5,
+        geminiExecutor: async ({ model }) => {
+          geminiCalls += 1;
+          if (shouldReturn404) {
+            const err = new Error(`404 Not Found: ${model}`);
+            (err as { status?: number }).status = 404;
+            throw err;
+          }
+          return {
+            text: `Recovered on ${model}`,
+            usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 }
+          };
+        },
+        groqExecutor: async ({ model }) => ({
+          text: `Fallback from ${model}`,
+          usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 }
+        })
+      }
+    );
+
+    // 404 is non-retryable: fails over to Groq on 1st attempt without wasting retries
+    const first = await ai.generate({
+      task: 'commentary',
+      tier: 'light',
+      systemInstruction: 'sys',
+      prompt: 'ball'
+    });
+    expect(first.provider).toBe('groq');
+    expect(geminiCalls).toBe(1);
+
+    // Trigger 2 more failures to trip Gemini circuit breaker to OPEN
+    await ai.generate({ task: 'commentary', tier: 'light', systemInstruction: 'sys', prompt: 'ball' });
+    await ai.generate({ task: 'commentary', tier: 'light', systemInstruction: 'sys', prompt: 'ball' });
+    expect(ai.getUsageSnapshot().providers.gemini.circuitState).toBe('OPEN');
+
+    // Updating provider config (switching to supported gemini-3.5-flash-lite) resets Gemini circuit breaker
+    shouldReturn404 = false;
+    ai.updateConfig({ geminiModelLight: 'gemini-3.5-flash-lite' });
+    expect(ai.getUsageSnapshot().providers.gemini.circuitState).toBe('CLOSED');
+
+    const recovered = await ai.generate({
+      task: 'commentary',
+      tier: 'light',
+      systemInstruction: 'sys',
+      prompt: 'ball'
+    });
+    expect(recovered.provider).toBe('gemini');
+    expect(recovered.model).toBe('gemini-3.5-flash-lite');
+    expect(recovered.text).toBe('Recovered on gemini-3.5-flash-lite');
+
+    // Empty executor output must NOT be counted as a successful generation
+    const emptyGeminiAi = new AiService(
+      { ...baseAiConfig, groqApiKey: '', maxRetries: 0 },
+      { geminiExecutor: async () => ({ text: '   ' }) }
+    );
+    await expect(
+      emptyGeminiAi.generate({
+        task: 'commentary',
+        tier: 'light',
+        systemInstruction: 'sys',
+        prompt: 'ball'
+      })
+    ).rejects.toThrow(/All AI providers unavailable/);
+    expect(emptyGeminiAi.getUsageSnapshot().providers.gemini.totalSuccesses).toBe(0);
+    expect(emptyGeminiAi.getUsageSnapshot().providers.gemini.totalFailures).toBe(1);
   });
 });

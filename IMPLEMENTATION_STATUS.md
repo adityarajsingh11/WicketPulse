@@ -10,7 +10,7 @@
 - Database: MongoDB Atlas (Mongoose 8, String `_id` for `"demo"`)
 - Realtime: Native WebSocket (`ws`) at `/ws?matchId=<id>&since=<seq>` (balls, commentary, innings summaries, live chat, prediction settlement)
 - Scaling / Cache: Redis Pub/Sub & leaderboard/moderation cache via `ioredis` (optional; safe fallback to MongoDB + local WS when unavailable)
-- Primary AI: Google Gemini (`gemini-2.5-flash-lite` light, `gemini-2.5-flash` advanced — configurable via env)
+- Primary AI: Google Gemini (`gemini-3.5-flash-lite` light, `gemini-3.6-flash` advanced — configurable via env)
 - Backup AI: Groq (`openai/gpt-oss-20b` light, `openai/gpt-oss-120b` advanced — configurable via env)
 - Testing: Vitest + Supertest + `mongodb-memory-server` (isolated in-memory MongoDB for tests)
 - Roles: Strictly `fan` and `admin` (public signup always creates `fan`)

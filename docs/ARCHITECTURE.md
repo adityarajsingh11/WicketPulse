@@ -81,7 +81,7 @@ Express + Node.js HTTP Server (Render)
 ## Implemented AI Intelligence Layer (Phase 6)
 
 ### Centralized AI Orchestrator (`server/src/services/ai/`)
-- **`aiService.ts`:** Single configurable service using `@google/genai` (Gemini primary: `gemini-2.5-flash-lite` for light tasks, `gemini-2.5-flash` for advanced tasks) and Groq backup (native `fetch` to OpenAI-compatible API with `openai/gpt-oss-20b` / `openai/gpt-oss-120b`).
+- **`aiService.ts`:** Single configurable service using `@google/genai` (Gemini primary: `gemini-3.5-flash-lite` for light tasks, `gemini-3.6-flash` for advanced tasks) and Groq backup (native `fetch` to OpenAI-compatible API with `openai/gpt-oss-20b` / `openai/gpt-oss-120b`).
 - **`usageTracker.ts`:** Sliding-window RPM, RPD, TPM, prompt/completion/total token tracking, rate-limit hit counters, and per-provider circuit breaker (`CLOSED` -> `OPEN` on 429 or 3 consecutive failures -> `HALF_OPEN` after 60s cooldown).
 - **M5 Hybrid Chat Moderation (`moderationService.ts`):** Fast deterministic pre-filter (`422`) -> Redis/memory cached verdict -> AI light-tier classification (`422` when abusive). **Fails closed with HTTP `503 MODERATION_UNAVAILABLE`** when both Gemini and Groq are unavailable.
 - **M6-A Async Ball Commentary (`commentaryWorker.ts`):** Fire-and-forget background queue with bounded concurrency (`AI_COMMENTARY_CONCURRENCY`), `(matchId, seq)` deduplication, retry backoff, and deterministic fallback clearly marked `isAiGenerated: false`, `commentarySource: "fallback"`. Never blocks live scoring, MongoDB commit, or WebSocket `type: "ball"` delivery. Updates MongoDB and broadcasts `type: "commentary"` over Redis Pub/Sub + WebSocket.

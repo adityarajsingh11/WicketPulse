@@ -230,8 +230,8 @@ describe('Phase 5: Predictions, Leaderboards, Chat & Achievements', () => {
     const stubAi = new AiService(
       {
         geminiApiKey: 'test-key',
-        geminiModelLight: 'gemini-2.5-flash-lite',
-        geminiModelAdvanced: 'gemini-2.5-flash',
+        geminiModelLight: 'gemini-3.5-flash-lite',
+        geminiModelAdvanced: 'gemini-3.6-flash',
         groqApiKey: '',
         groqModelLight: 'openai/gpt-oss-20b',
         groqModelAdvanced: 'openai/gpt-oss-120b',

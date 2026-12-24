@@ -157,6 +157,13 @@ export class AiUsageTracker {
   ): AiProviderUsage {
     const metrics = this.state[provider];
     this.prune(metrics, nowMs);
+    if (
+      metrics.circuitState === 'OPEN' &&
+      metrics.circuitOpenedAt !== null &&
+      nowMs - metrics.circuitOpenedAt >= CIRCUIT_COOLDOWN_MS
+    ) {
+      metrics.circuitState = 'HALF_OPEN';
+    }
     const minCutoff = nowMs - MINUTE_MS;
 
     const rpm = metrics.requestTimestamps.filter((ts) => ts >= minCutoff).length;
@@ -179,6 +186,14 @@ export class AiUsageTracker {
       totalTokens: metrics.totalTokens,
       lastError: metrics.lastError
     };
+  }
+
+  public resetProvider(provider: AiProvider): void {
+    const metrics = this.state[provider];
+    metrics.consecutiveFailures = 0;
+    metrics.circuitState = 'CLOSED';
+    metrics.circuitOpenedAt = null;
+    metrics.lastError = null;
   }
 
   public reset(): void {

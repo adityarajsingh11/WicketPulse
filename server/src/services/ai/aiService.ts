@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type { AiProvider, AiTaskTier, AiUsageSnapshot } from '@shared/types';
 import type { AiConfig } from '../../config/env.js';
 import { AiUsageTracker, type TokenUsageRecord } from './usageTracker.js';
@@ -41,17 +41,63 @@ export class AiUnavailableError extends Error {
   }
 }
 
+interface GroqContentPart {
+  type?: string;
+  text?: string;
+}
+
+interface GroqChoice {
+  index?: number;
+  finish_reason?: string | null;
+  message?: {
+    role?: string;
+    content?: string | GroqContentPart[] | null;
+    refusal?: string | null;
+    reasoning?: string | null;
+  };
+}
+
 interface GroqChatCompletionResponse {
-  choices?: Array<{
-    message?: {
-      content?: string | null;
-    };
-  }>;
+  choices?: GroqChoice[];
   usage?: {
     prompt_tokens?: number;
     completion_tokens?: number;
     total_tokens?: number;
   };
+  error?: {
+    message?: string;
+    type?: string;
+    code?: string;
+  };
+}
+
+function extractGroqContent(choice: GroqChoice | undefined): string {
+  const raw = choice?.message?.content;
+  if (typeof raw === 'string') {
+    return raw.trim();
+  }
+  if (Array.isArray(raw)) {
+    return raw
+      .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+      .join('')
+      .trim();
+  }
+  return '';
+}
+
+function isGptOssModel(model: string): boolean {
+  return /(?:^|\/)gpt-oss-/i.test(model);
+}
+
+function isGemini3Model(model: string): boolean {
+  return /^gemini-3/i.test(model);
+}
+
+function getProviderFingerprint(config: AiConfig, provider: AiProvider): string {
+  if (provider === 'gemini') {
+    return `${config.geminiApiKey.length > 0 ? '1' : '0'}:${config.geminiApiKey}:${config.geminiModelLight}:${config.geminiModelAdvanced}`;
+  }
+  return `${config.groqApiKey.length > 0 ? '1' : '0'}:${config.groqApiKey}:${config.groqModelLight}:${config.groqModelAdvanced}`;
 }
 
 function isRateLimitError(err: unknown): boolean {
@@ -64,7 +110,7 @@ function isRateLimitError(err: unknown): boolean {
 function isNonRetryableError(err: unknown): boolean {
   const status = (err as { status?: number; statusCode?: number }).status ??
     (err as { statusCode?: number }).statusCode;
-  return status === 400 || status === 401 || status === 403;
+  return status === 400 || status === 401 || status === 403 || status === 404;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -102,26 +148,60 @@ export interface AiServiceOptions {
  * - Never logs API keys or credentials
  */
 export class AiService {
-  private readonly config: AiConfig;
+  private config: AiConfig;
   private readonly usageTracker: AiUsageTracker;
-  private readonly geminiClient: GoogleGenAI | null;
+  private geminiClient: GoogleGenAI | null;
+  private readonly hasCustomGeminiExecutor: boolean;
   private readonly geminiExecutor: ProviderExecutor;
   private readonly groqExecutor: ProviderExecutor;
   private readonly retryBaseDelayMs: number;
   private commentaryQueueDepthProvider: () => number = () => 0;
 
   constructor(config: AiConfig, options: AiServiceOptions = {}) {
-    this.config = config;
+    this.config = { ...config };
     this.usageTracker = new AiUsageTracker();
     this.retryBaseDelayMs = options.retryBaseDelayMs ?? 250;
+    this.hasCustomGeminiExecutor = Boolean(options.geminiExecutor);
 
     this.geminiClient =
-      !options.geminiExecutor && config.geminiApiKey
+      !this.hasCustomGeminiExecutor && config.geminiApiKey
         ? new GoogleGenAI({ apiKey: config.geminiApiKey })
         : null;
 
     this.geminiExecutor = options.geminiExecutor ?? ((ctx) => this.executeGemini(ctx));
     this.groqExecutor = options.groqExecutor ?? ((ctx) => this.executeGroq(ctx));
+  }
+
+  public updateConfig(next: Partial<AiConfig>): void {
+    const prevGeminiFp = getProviderFingerprint(this.config, 'gemini');
+    const prevGroqFp = getProviderFingerprint(this.config, 'groq');
+
+    this.config = { ...this.config, ...next };
+
+    const nextGeminiFp = getProviderFingerprint(this.config, 'gemini');
+    const nextGroqFp = getProviderFingerprint(this.config, 'groq');
+
+    if (prevGeminiFp !== nextGeminiFp) {
+      if (!this.hasCustomGeminiExecutor) {
+        this.geminiClient = this.config.geminiApiKey
+          ? new GoogleGenAI({ apiKey: this.config.geminiApiKey })
+          : null;
+      }
+      this.usageTracker.resetProvider('gemini');
+    }
+
+    if (prevGroqFp !== nextGroqFp) {
+      this.usageTracker.resetProvider('groq');
+    }
+  }
+
+  public resetCircuitBreaker(provider?: AiProvider): void {
+    if (provider) {
+      this.usageTracker.resetProvider(provider);
+      return;
+    }
+    this.usageTracker.resetProvider('gemini');
+    this.usageTracker.resetProvider('groq');
   }
 
   public setCommentaryQueueDepthProvider(fn: () => number): void {
@@ -171,24 +251,45 @@ export class AiService {
       throw new Error('Gemini API key is not configured');
     }
 
+    const maxOutputTokens = Math.max(
+      ctx.request.maxOutputTokens ?? 256,
+      ctx.request.tier === 'advanced' ? 512 : 256
+    );
+    const thinkingLevel =
+      ctx.request.tier === 'light' || ctx.request.jsonMode
+        ? ThinkingLevel.MINIMAL
+        : ThinkingLevel.LOW;
+
     const response = await withTimeout(
       this.geminiClient.models.generateContent({
         model: ctx.model,
         contents: ctx.request.prompt,
         config: {
           systemInstruction: ctx.request.systemInstruction,
-          maxOutputTokens: ctx.request.maxOutputTokens ?? 256,
+          maxOutputTokens,
           temperature: ctx.request.temperature ?? 0.3,
-          ...(ctx.request.jsonMode ? { responseMimeType: 'application/json' } : {})
+          ...(ctx.request.jsonMode ? { responseMimeType: 'application/json' } : {}),
+          ...(isGemini3Model(ctx.model) ? { thinkingConfig: { thinkingLevel } } : {})
         }
       }),
       ctx.timeoutMs,
       `Gemini (${ctx.model})`
     );
 
-    const text = (response.text ?? '').trim();
+    const candidateText =
+      response.candidates?.[0]?.content?.parts
+        ?.map((part) => (typeof part.text === 'string' ? part.text : ''))
+        .join('') ?? '';
+    const text = (response.text ?? candidateText).trim();
     if (!text) {
       throw new Error(`Gemini (${ctx.model}) returned empty content`);
+    }
+    if (ctx.request.jsonMode) {
+      try {
+        JSON.parse(text);
+      } catch {
+        throw new Error(`Gemini (${ctx.model}) returned malformed JSON`);
+      }
     }
 
     const meta = response.usageMetadata;
@@ -214,6 +315,10 @@ export class AiService {
     const timer = setTimeout(() => controller.abort(), ctx.timeoutMs);
     timer.unref?.();
 
+    const maxCompletionTokens = isGptOssModel(ctx.model)
+      ? Math.max(1024, (ctx.request.maxOutputTokens ?? 256) * 4)
+      : Math.max(256, ctx.request.maxOutputTokens ?? 256);
+
     try {
       const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
@@ -229,7 +334,8 @@ export class AiService {
             { role: 'user', content: ctx.request.prompt }
           ],
           temperature: ctx.request.temperature ?? 0.3,
-          max_tokens: ctx.request.maxOutputTokens ?? 256,
+          max_completion_tokens: maxCompletionTokens,
+          ...(isGptOssModel(ctx.model) ? { reasoning_effort: 'low' } : {}),
           ...(ctx.request.jsonMode ? { response_format: { type: 'json_object' } } : {})
         })
       });
@@ -240,10 +346,33 @@ export class AiService {
         throw err;
       }
 
-      const data = (await response.json()) as GroqChatCompletionResponse;
-      const content = data.choices?.[0]?.message?.content?.trim() ?? '';
+      let data: GroqChatCompletionResponse;
+      try {
+        data = (await response.json()) as GroqChatCompletionResponse;
+      } catch {
+        throw new Error(`Groq (${ctx.model}) returned non-JSON response`);
+      }
+
+      if (!data || typeof data !== 'object' || !Array.isArray(data.choices) || data.choices.length === 0) {
+        const apiMsg = data?.error?.message ? `: ${data.error.message}` : '';
+        throw new Error(`Groq (${ctx.model}) returned malformed response${apiMsg}`);
+      }
+
+      const firstChoice = data.choices[0];
+      const content = extractGroqContent(firstChoice);
       if (!content) {
-        throw new Error(`Groq (${ctx.model}) returned empty content`);
+        const finishReason = firstChoice?.finish_reason;
+        throw new Error(
+          `Groq (${ctx.model}) returned empty content${finishReason ? ` (finish_reason=${finishReason})` : ''}`
+        );
+      }
+
+      if (ctx.request.jsonMode) {
+        try {
+          JSON.parse(content);
+        } catch {
+          throw new Error(`Groq (${ctx.model}) returned malformed JSON`);
+        }
       }
 
       const usage: TokenUsageRecord | undefined = data.usage
@@ -283,10 +412,14 @@ export class AiService {
       this.usageTracker.recordAttempt(provider);
       try {
         const output = await executor({ model, request, timeoutMs });
+        const trimmedText = output.text.trim();
+        if (!trimmedText) {
+          throw new Error(`${provider} (${model}) returned empty content`);
+        }
         this.usageTracker.recordSuccess(provider, output.usage);
         return {
           result: {
-            text: output.text,
+            text: trimmedText,
             provider,
             model,
             usage: output.usage
