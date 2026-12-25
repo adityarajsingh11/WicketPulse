@@ -28,6 +28,7 @@ import { LoadingState } from '../components/LoadingState';
 import { MatchChatPanel } from '../components/MatchChatPanel';
 import { MatchPredictionsPanel } from '../components/MatchPredictionsPanel';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationContext';
 import { useMatchWebSocket } from '../hooks/useMatchWebSocket';
 import { fetchInningsSummaries } from '../services/aiService';
 import { isNormalizedApiError } from '../services/apiClient';
@@ -231,6 +232,7 @@ export function MatchCentrePage() {
   const { id } = useParams<{ id: string }>();
   const matchId = id ?? 'demo';
   const { isAdmin } = useAuth();
+  const { triggerWicketAlert } = useNotifications();
 
   const [match, setMatch] = useState<Match | null>(null);
   const [balls, setBalls] = useState<BallEvent[]>([]);
@@ -398,6 +400,7 @@ export function MatchCentrePage() {
       setMatch(snapshot);
     },
     onBall: handleWsBall,
+    onWicket: triggerWicketAlert,
     onCommentary: handleWsCommentary,
     onInningsSummary: handleWsSummary,
     onChatMessage: (chatMsg) => {

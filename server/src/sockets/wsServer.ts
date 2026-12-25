@@ -14,7 +14,8 @@ import {
   matchEventBus,
   type MatchEventBus,
   type MatchInningsSummaryListener,
-  type MatchSettledListener
+  type MatchSettledListener,
+  type MatchWicketListener
 } from '../services/matchEventBus.js';
 import {
   createWsError,
@@ -40,6 +41,7 @@ interface ConnectionRecord {
   listener: MatchBallListener;
   chatListener: MatchChatListener;
   commentaryListener: MatchCommentaryListener;
+  wicketListener: MatchWicketListener;
   summaryListener: MatchInningsSummaryListener;
   settledListener: MatchSettledListener;
   cleanupDone: boolean;
@@ -348,6 +350,12 @@ export class WicketPulseWsServer {
       this.sendJson(socket, commentaryEvent);
     };
 
+    const wicketListener: MatchWicketListener = (wicketEvent) => {
+      // Never emit wicket popups during history replay; only forward live wickets
+      if (connState.phase !== 'LIVE' || socket.readyState !== WebSocket.OPEN) return;
+      this.sendJson(socket, wicketEvent);
+    };
+
     const summaryListener: MatchInningsSummaryListener = (summaryEvent) => {
       if (connState.phase === 'CLOSED' || socket.readyState !== WebSocket.OPEN) return;
       this.sendJson(socket, summaryEvent);
@@ -364,6 +372,7 @@ export class WicketPulseWsServer {
       listener,
       chatListener,
       commentaryListener,
+      wicketListener,
       summaryListener,
       settledListener,
       cleanupDone: false
@@ -398,7 +407,8 @@ export class WicketPulseWsServer {
     await Promise.all([
       this.eventBus.subscribe(matchId, listener),
       this.eventBus.subscribeChat(matchId, chatListener),
-      this.eventBus.subscribeCommentary(matchId, commentaryListener)
+      this.eventBus.subscribeCommentary(matchId, commentaryListener),
+      this.eventBus.subscribeWicket(matchId, wicketListener)
     ]);
     this.eventBus.subscribeInningsSummary(matchId, summaryListener);
     this.eventBus.subscribeSettled(matchId, settledListener);
@@ -520,7 +530,8 @@ export class WicketPulseWsServer {
     await Promise.all([
       this.eventBus.unsubscribe(record.matchId, record.listener),
       this.eventBus.unsubscribeChat(record.matchId, record.chatListener),
-      this.eventBus.unsubscribeCommentary(record.matchId, record.commentaryListener)
+      this.eventBus.unsubscribeCommentary(record.matchId, record.commentaryListener),
+      this.eventBus.unsubscribeWicket(record.matchId, record.wicketListener)
     ]);
   }
 

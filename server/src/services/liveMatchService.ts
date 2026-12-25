@@ -15,6 +15,7 @@ import { DEMO_MATCH_ID } from './demoFixture.js';
 import { matchEventBus } from './matchEventBus.js';
 import { aiService, commentaryWorker } from './ai/aiRuntime.js';
 import { generateInningsSummary } from './ai/inningsSummaryService.js';
+import { emitWicketNotification } from './wicketNotificationService.js';
 
 function toEngineState(doc: MatchDocument): EngineMatchState {
   const plain = doc.toObject<IMatch>();
@@ -229,6 +230,11 @@ export async function stepMatchSimulation(
 
     // Publish ONLY after MongoDB persistence succeeds (never broadcast uncommitted events)
     await matchEventBus.publishBallEvent(applied.ballEvent, publicMatch);
+
+    // Wicket Notification System: emit unique live wicket alert (+ optional Web Push when VAPID configured)
+    if (applied.ballEvent.wicket) {
+      await emitWicketNotification(publicMatch, applied.ballEvent);
+    }
 
     // M6-A: Fire-and-forget async AI commentary (skip background enqueue inside NODE_ENV=test unless explicitly invoked)
     if (process.env.NODE_ENV !== 'test') {

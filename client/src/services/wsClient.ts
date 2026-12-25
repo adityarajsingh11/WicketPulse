@@ -33,6 +33,7 @@ export function parseWsServerMessage(rawData: string): WsServerMessage | null {
   if (
     msg.type === 'connected' ||
     msg.type === 'ball' ||
+    msg.type === 'wicket' ||
     msg.type === 'commentary' ||
     msg.type === 'innings_summary' ||
     msg.type === 'replay_complete' ||

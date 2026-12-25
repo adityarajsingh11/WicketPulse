@@ -4,6 +4,7 @@ export const REDIS_CHANNEL_PREFIX = 'wicketpulse:match:';
 export const REDIS_CHANNEL_SUFFIX = ':events';
 export const REDIS_CHAT_SUFFIX = ':chat';
 export const REDIS_COMMENTARY_SUFFIX = ':commentary';
+export const REDIS_WICKET_SUFFIX = ':wickets';
 
 export function getMatchChannel(matchId: string): string {
   return `${REDIS_CHANNEL_PREFIX}${matchId}${REDIS_CHANNEL_SUFFIX}`;
@@ -15,6 +16,10 @@ export function getMatchChatChannel(matchId: string): string {
 
 export function getMatchCommentaryChannel(matchId: string): string {
   return `${REDIS_CHANNEL_PREFIX}${matchId}${REDIS_COMMENTARY_SUFFIX}`;
+}
+
+export function getMatchWicketChannel(matchId: string): string {
+  return `${REDIS_CHANNEL_PREFIX}${matchId}${REDIS_WICKET_SUFFIX}`;
 }
 
 export function extractMatchIdFromChannel(channel: string): string | null {
@@ -46,6 +51,17 @@ export function extractMatchIdFromCommentaryChannel(channel: string): string | n
   const matchId = channel.slice(
     REDIS_CHANNEL_PREFIX.length,
     channel.length - REDIS_COMMENTARY_SUFFIX.length
+  );
+  return matchId.length > 0 ? matchId : null;
+}
+
+export function extractMatchIdFromWicketChannel(channel: string): string | null {
+  if (!channel.startsWith(REDIS_CHANNEL_PREFIX) || !channel.endsWith(REDIS_WICKET_SUFFIX)) {
+    return null;
+  }
+  const matchId = channel.slice(
+    REDIS_CHANNEL_PREFIX.length,
+    channel.length - REDIS_WICKET_SUFFIX.length
   );
   return matchId.length > 0 ? matchId : null;
 }

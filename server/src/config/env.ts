@@ -31,6 +31,9 @@ const envSchema = z.object({
   AI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
   AI_COMMENTARY_CONCURRENCY: z.coerce.number().int().min(1).max(10).default(2),
   REDIS_URL: z.string().trim().optional().default(''),
+  VAPID_PUBLIC_KEY: z.string().trim().optional().default(''),
+  VAPID_PRIVATE_KEY: z.string().trim().optional().default(''),
+  VAPID_SUBJECT: z.string().trim().min(1).default('mailto:alerts@wicketpulse.local'),
   JSON_BODY_LIMIT: z.string().trim().min(1).default('1mb'),
   SIM_INTERVAL_MS: z.coerce.number().int().min(500).max(3000).default(3000),
   DEMO_SIM_AUTOSTART: z
@@ -60,6 +63,13 @@ export interface AiConfig {
   readonly commentaryConcurrency: number;
 }
 
+export interface PushConfig {
+  readonly publicKey: string;
+  readonly privateKey: string;
+  readonly subject: string;
+  readonly configured: boolean;
+}
+
 export interface AppEnv {
   readonly nodeEnv: NodeEnv;
   readonly isProduction: boolean;
@@ -78,6 +88,7 @@ export interface AppEnv {
   readonly simIntervalMs: number;
   readonly demoSimAutostart: boolean;
   readonly ai: AiConfig;
+  readonly push: PushConfig;
   readonly integrations: IntegrationConfig;
 }
 
@@ -149,6 +160,12 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
       timeoutMs: data.AI_TIMEOUT_MS,
       maxRetries: data.AI_MAX_RETRIES,
       commentaryConcurrency: data.AI_COMMENTARY_CONCURRENCY
+    }),
+    push: Object.freeze({
+      publicKey: data.VAPID_PUBLIC_KEY,
+      privateKey: data.VAPID_PRIVATE_KEY,
+      subject: data.VAPID_SUBJECT,
+      configured: Boolean(data.VAPID_PUBLIC_KEY && data.VAPID_PRIVATE_KEY)
     }),
     integrations: Object.freeze({
       jwtConfigured: isJwtConfigured,

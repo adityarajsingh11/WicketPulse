@@ -215,6 +215,48 @@ export interface WicketInfo {
   fielder?: string | null;
 }
 
+export interface WicketAlertEvent {
+  type: 'wicket';
+  /** Globally unique identifier `${matchId}:${cycle}:${seq}` for cross-instance deduplication */
+  eventId: string;
+  matchId: string;
+  matchTitle: string;
+  teamCode: string;
+  teamName: string;
+  dismissedPlayer: string;
+  dismissalKind: WicketInfo['kind'];
+  fielder?: string | null;
+  bowler: string;
+  score: ScoreSnapshot;
+  seq: number;
+  cycle: number;
+  innings: 1 | 2;
+  ts: string;
+}
+
+export interface WicketEventEnvelope {
+  eventId: string;
+  originInstanceId: string;
+  matchId: string;
+  seq: number;
+  wicket: WicketAlertEvent;
+  publishedAt: string;
+}
+
+export interface PushConfigResponse {
+  configured: boolean;
+  publicKey: string | null;
+}
+
+export interface PushSubscriptionInput {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  matchId?: string;
+}
+
 export interface ScoreSnapshot {
   runs: number;
   wickets: number;
@@ -584,6 +626,7 @@ export interface WsInningsSummaryMessage {
 export type WsServerMessage =
   | WsConnectedMessage
   | BallEvent
+  | WicketAlertEvent
   | WsCommentaryMessage
   | WsInningsSummaryMessage
   | WsReplayCompleteMessage

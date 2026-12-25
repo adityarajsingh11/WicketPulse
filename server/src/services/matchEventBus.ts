@@ -10,6 +10,8 @@ import type {
   MatchEventEnvelope,
   MatchOutcomeType,
   RedisStatus,
+  WicketAlertEvent,
+  WicketEventEnvelope,
   WsCommentaryMessage,
   WsInningsSummaryMessage,
   WsPredictionSettledMessage
@@ -18,9 +20,11 @@ import {
   extractMatchIdFromChannel,
   extractMatchIdFromChatChannel,
   extractMatchIdFromCommentaryChannel,
+  extractMatchIdFromWicketChannel,
   getMatchChannel,
   getMatchChatChannel,
   getMatchCommentaryChannel,
+  getMatchWicketChannel,
   type PubSubTransport
 } from '../config/redis.js';
 
@@ -103,9 +107,40 @@ const commentaryEventEnvelopeSchema = z.object({
   publishedAt: z.string()
 });
 
+const wicketEventEnvelopeSchema = z.object({
+  eventId: z.string().min(1),
+  originInstanceId: z.string().min(1),
+  matchId: z.string().min(1),
+  seq: z.number().int().positive(),
+  wicket: z.object({
+    type: z.literal('wicket'),
+    eventId: z.string().min(1),
+    matchId: z.string().min(1),
+    matchTitle: z.string().min(1),
+    teamCode: z.string().min(1),
+    teamName: z.string().min(1),
+    dismissedPlayer: z.string().min(1),
+    dismissalKind: z.enum(['BOWLED', 'CAUGHT', 'LBW', 'RUN_OUT', 'STUMPED', 'HIT_WICKET']),
+    fielder: z.string().nullable().optional(),
+    bowler: z.string().min(1),
+    score: z.object({
+      runs: z.number().int().min(0),
+      wickets: z.number().int().min(0).max(10),
+      overs: z.string(),
+      legalBalls: z.number().int().min(0)
+    }),
+    seq: z.number().int().positive(),
+    cycle: z.number().int().positive(),
+    innings: z.union([z.literal(1), z.literal(2)]),
+    ts: z.string()
+  }),
+  publishedAt: z.string()
+});
+
 export type MatchBallListener = (event: BallEvent) => void;
 export type MatchChatListener = (message: ChatMessage) => void;
 export type MatchCommentaryListener = (event: WsCommentaryMessage) => void;
+export type MatchWicketListener = (event: WicketAlertEvent) => void;
 export type MatchInningsSummaryListener = (event: WsInningsSummaryMessage) => void;
 export type MatchSettledListener = (event: WsPredictionSettledMessage) => void;
 
@@ -120,11 +155,13 @@ export class MatchEventBus {
   private readonly listeners = new Map<string, Set<MatchBallListener>>();
   private readonly chatListeners = new Map<string, Set<MatchChatListener>>();
   private readonly commentaryListeners = new Map<string, Set<MatchCommentaryListener>>();
+  private readonly wicketListeners = new Map<string, Set<MatchWicketListener>>();
   private readonly summaryListeners = new Map<string, Set<MatchInningsSummaryListener>>();
   private readonly settledListeners = new Map<string, Set<MatchSettledListener>>();
   private readonly recentSeqs = new Map<string, Set<number>>();
   private readonly recentChatIds = new Map<string, Set<string>>();
   private readonly recentCommentarySeqs = new Map<string, Set<number>>();
+  private readonly recentWicketEventIds = new Map<string, Set<string>>();
 
   constructor(instanceId: string = `wp-${randomUUID()}`) {
     this.instanceId = instanceId;
@@ -154,6 +191,12 @@ export class MatchEventBus {
       const commentaryMatchId = extractMatchIdFromCommentaryChannel(channel);
       if (commentaryMatchId) {
         this.handleIncomingCommentaryMessage(channel, commentaryMatchId, rawMessage);
+        return;
+      }
+
+      const wicketMatchId = extractMatchIdFromWicketChannel(channel);
+      if (wicketMatchId) {
+        this.handleIncomingWicketMessage(channel, wicketMatchId, rawMessage);
       }
     });
   }
@@ -229,6 +272,33 @@ export class MatchEventBus {
     }
 
     this.dispatchLocalCommentary(envelope.matchId, envelope.commentary);
+  }
+
+  private handleIncomingWicketMessage(
+    channel: string,
+    matchId: string,
+    rawMessage: string
+  ): void {
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(rawMessage);
+    } catch {
+      console.warn(`[EVENT_BUS] Ignoring malformed wicket JSON on channel "${channel}".`);
+      return;
+    }
+
+    const validated = wicketEventEnvelopeSchema.safeParse(parsedJson);
+    if (!validated.success) {
+      console.warn(`[EVENT_BUS] Ignoring invalid wicket envelope on channel "${channel}".`);
+      return;
+    }
+
+    const envelope = validated.data;
+    if (envelope.matchId !== matchId || envelope.wicket.matchId !== matchId) {
+      return;
+    }
+
+    this.dispatchLocalWicket(envelope.matchId, envelope.wicket);
   }
 
   public getBroadcastMode(): 'redis_pubsub' | 'local_fallback' {
@@ -328,6 +398,24 @@ export class MatchEventBus {
     }
   }
 
+  private dispatchLocalWicket(matchId: string, event: WicketAlertEvent): void {
+    if (this.markSeenAndCheckDuplicate(this.recentWicketEventIds, matchId, event.eventId)) {
+      return;
+    }
+
+    const room = this.wicketListeners.get(matchId);
+    if (!room || room.size === 0) return;
+
+    for (const listener of room) {
+      try {
+        listener(event);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`[EVENT_BUS] Wicket listener error for "${matchId}": ${message}`);
+      }
+    }
+  }
+
   public async subscribe(matchId: string, listener: MatchBallListener): Promise<void> {
     let room = this.listeners.get(matchId);
     const isFirstListener = !room || room.size === 0;
@@ -411,6 +499,39 @@ export class MatchEventBus {
       this.commentaryListeners.delete(matchId);
       if (this.transport) {
         await this.transport.unsubscribe(getMatchCommentaryChannel(matchId));
+      }
+    }
+  }
+
+  public async subscribeWicket(
+    matchId: string,
+    listener: MatchWicketListener
+  ): Promise<void> {
+    let room = this.wicketListeners.get(matchId);
+    const isFirstListener = !room || room.size === 0;
+    if (!room) {
+      room = new Set<MatchWicketListener>();
+      this.wicketListeners.set(matchId, room);
+    }
+    room.add(listener);
+
+    if (isFirstListener && this.transport) {
+      await this.transport.subscribe(getMatchWicketChannel(matchId));
+    }
+  }
+
+  public async unsubscribeWicket(
+    matchId: string,
+    listener: MatchWicketListener
+  ): Promise<void> {
+    const room = this.wicketListeners.get(matchId);
+    if (!room) return;
+
+    room.delete(listener);
+    if (room.size === 0) {
+      this.wicketListeners.delete(matchId);
+      if (this.transport) {
+        await this.transport.unsubscribe(getMatchWicketChannel(matchId));
       }
     }
   }
@@ -534,6 +655,29 @@ export class MatchEventBus {
     return publishedToRedis ? 'redis_pubsub' : 'local_fallback';
   }
 
+  public async publishWicketEvent(
+    wicket: WicketAlertEvent
+  ): Promise<'redis_pubsub' | 'local_fallback'> {
+    const envelope: WicketEventEnvelope = {
+      eventId: wicket.eventId,
+      originInstanceId: this.instanceId,
+      matchId: wicket.matchId,
+      seq: wicket.seq,
+      wicket,
+      publishedAt: new Date().toISOString()
+    };
+
+    const channel = getMatchWicketChannel(wicket.matchId);
+    let publishedToRedis = false;
+
+    if (this.transport?.isAvailable()) {
+      publishedToRedis = await this.transport.publish(channel, JSON.stringify(envelope));
+    }
+
+    this.dispatchLocalWicket(wicket.matchId, wicket);
+    return publishedToRedis ? 'redis_pubsub' : 'local_fallback';
+  }
+
   public async publishInningsSummary(matchId: string, summary: InningsAiSummary): Promise<void> {
     const event: WsInningsSummaryMessage = {
       type: 'innings_summary',
@@ -587,11 +731,13 @@ export class MatchEventBus {
     this.listeners.clear();
     this.chatListeners.clear();
     this.commentaryListeners.clear();
+    this.wicketListeners.clear();
     this.summaryListeners.clear();
     this.settledListeners.clear();
     this.recentSeqs.clear();
     this.recentChatIds.clear();
     this.recentCommentarySeqs.clear();
+    this.recentWicketEventIds.clear();
   }
 }
 

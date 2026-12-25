@@ -1,7 +1,7 @@
 # WicketPulse — Implementation Status
 
 > Last updated: 2026-12-25
-> Overall state: **Phase 7: IMPLEMENTED (Pending Final Manual Verification)**
+> Overall state: **Wicket Notification System: IMPLEMENTED (Pending Manual Verification)**
 
 ## Locked Stack & Decisions
 - Frontend: React 18, Vite 6, **TypeScript (strict)**, Tailwind CSS 3, React Router, Framer Motion, Lucide React, Axios (`recharts` deferred until charts are needed)
@@ -54,3 +54,11 @@
 - [ ] Manual browser check of Dark, Light, and System themes across all pages on mobile and desktop viewports (and confirm zero theme flash on reload)
 - [ ] Manual end-to-end check of `/matches/demo` (live WS, commentary badges, Ask the Match, Innings Summary, Predictions, Live Chat)
 - [ ] Deploy to Render (backend) and Vercel (frontend) upon explicit user approval
+
+## Wicket Notification System Checklist
+> Status: **Wicket Notification System: IMPLEMENTED (Pending Manual Verification)**
+- [x] Full-screen animated `WICKET!` broadcast popup (`WicketAlertOverlay.tsx`) with dismissed player, team, match title, score, overs, dismissal details, manual close, and 6-second auto-dismiss progress bar (Dark & Light theme aware, mobile & desktop responsive)
+- [x] Local Web Audio API wicket sound (`wicketSound.ts`) with autoplay unlock, Enable Sound / Mute toggle, `localStorage` persistence (`wicketpulse_wicket_sound`), and zero replay on old/duplicate events
+- [x] Browser notification permission flow + foreground `Notification` API + Service Worker (`client/public/sw.js`) & Web Push API (`web-push` package, `PushSubscription` model, `/api/notifications/*` routes, VAPID keys strictly in backend `.env`)
+- [x] Backend integration (`wicketNotificationService.ts` + Redis `:wickets` channel + WS `type: "wicket"`): detects wickets from persisted `BallEvent`s, deduplicates by `eventId` (`${matchId}:${cycle}:${seq}`), and **never** replays old wicket alerts during `since` history reconnects
+- [ ] Manual browser check of popup animation, sound playback/mute, permission prompt, foreground notification, and optional VAPID background push delivery

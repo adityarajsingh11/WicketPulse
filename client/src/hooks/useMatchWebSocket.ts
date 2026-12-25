@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   InningsAiSummary,
   Match,
+  WicketAlertEvent,
   WsCommentaryMessage,
   WsConnectionStatus,
   WsPredictionSettledMessage
@@ -20,6 +21,7 @@ export interface UseMatchWebSocketOptions {
   getLastSeq: () => number;
   onConnected?: (match: Match, broadcastMode: 'redis_pubsub' | 'local_fallback') => void;
   onBall: (ball: BallEvent) => void;
+  onWicket?: (wicket: WicketAlertEvent) => void;
   onCommentary?: (commentary: WsCommentaryMessage) => void;
   onInningsSummary?: (summary: InningsAiSummary) => void;
   onChatMessage?: (message: ChatMessage) => void;
@@ -47,6 +49,7 @@ export function useMatchWebSocket({
   getLastSeq,
   onConnected,
   onBall,
+  onWicket,
   onCommentary,
   onInningsSummary,
   onChatMessage,
@@ -63,6 +66,7 @@ export function useMatchWebSocket({
     getLastSeq,
     onConnected,
     onBall,
+    onWicket,
     onCommentary,
     onInningsSummary,
     onChatMessage,
@@ -74,6 +78,7 @@ export function useMatchWebSocket({
     getLastSeq,
     onConnected,
     onBall,
+    onWicket,
     onCommentary,
     onInningsSummary,
     onChatMessage,
@@ -168,6 +173,11 @@ export function useMatchWebSocket({
 
         if (msg.type === 'ball') {
           callbacksRef.current.onBall(msg);
+          return;
+        }
+
+        if (msg.type === 'wicket') {
+          callbacksRef.current.onWicket?.(msg);
           return;
         }
 

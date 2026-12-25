@@ -1,6 +1,8 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { WicketAlertOverlay } from './components/WicketAlertOverlay';
 import { AuthProvider } from './context/AuthContext';
+import { NotificationProvider } from './context/NotificationContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { MainLayout } from './layouts/MainLayout';
 import { AdminMatchesPage } from './pages/AdminMatchesPage';
@@ -17,9 +19,11 @@ import { SystemStatusPage } from './pages/SystemStatusPage';
 export function App() {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <Routes>
+      <NotificationProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <WicketAlertOverlay />
+            <Routes>
             <Route element={<MainLayout />}>
               <Route path="/" element={<HomePage />} />
               <Route path="/matches" element={<MatchesPage />} />
@@ -46,9 +50,10 @@ export function App() {
               <Route path="/status" element={<SystemStatusPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
-          </Routes>
-        </BrowserRouter>
-      </AuthProvider>
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </NotificationProvider>
     </ThemeProvider>
   );
 }

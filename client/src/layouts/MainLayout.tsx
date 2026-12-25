@@ -1,6 +1,7 @@
 import { Activity, LogOut, Menu, Monitor, Moon, Shield, Sun, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
+import { NotificationSettingsBar } from '../components/NotificationSettingsBar';
 import { BRAND } from '../constants/appConfig';
 import { useAuth } from '../context/AuthContext';
 import { type ThemePreference, useTheme } from '../context/ThemeContext';
@@ -122,6 +123,7 @@ export function MainLayout() {
             <span className="mx-1.5 h-4 w-px bg-pitch-700" />
 
             <ThemeSwitcher />
+            <NotificationSettingsBar />
 
             <span className="mx-1.5 h-4 w-px bg-pitch-700" />
 
@@ -218,6 +220,10 @@ export function MainLayout() {
             </div>
 
             <div className="border-t border-pitch-700/60 pt-3">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-zinc-400">Wicket Alerts</span>
+                <NotificationSettingsBar />
+              </div>
               {isAuthenticated && user ? (
                 <div className="flex items-center justify-between gap-2">
                   <NavLink
