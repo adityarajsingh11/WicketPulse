@@ -1,9 +1,10 @@
+
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { HTTP_STATUS } from '../../constants/httpStatus.js';
 import { AppError } from '../../utils/AppError.js';
 import { matchEventBus } from '../matchEventBus.js';
-import { AiUnavailableError, type AiService } from './aiService.js';
+import type { AiService } from './aiService.js';
 
 const MODERATION_CACHE_TTL_SECONDS = 3600;
 const MAX_MEMORY_CACHE_ENTRIES = 500;
@@ -21,7 +22,7 @@ const moderationResultSchema = z.object({
 export interface ModerationDecision {
   allowed: boolean;
   reason?: string;
-  source: 'deterministic' | 'gemini' | 'groq' | 'cache';
+  source: 'deterministic' | 'gemini' | 'groq' | 'cache' | 'fallback';
 }
 
 /**
@@ -29,7 +30,7 @@ export interface ModerationDecision {
  * 1. Fast deterministic pre-filter blocks severe abuse immediately (saves AI quota).
  * 2. Cached AI verdict lookup (Redis -> local bounded memory).
  * 3. AI moderation using `light` tier (Gemini Flash-Lite -> Groq GPT-OSS 20B).
- * 4. Fails closed with HTTP 503 if both AI providers are unavailable.
+ * 4. Falls back to deterministic moderation if AI providers are unavailable.
  */
 export class ModerationService {
   private readonly aiService: AiService;
@@ -55,14 +56,18 @@ export class ModerationService {
   private async readCache(key: string): Promise<{ allowed: boolean; reason?: string } | null> {
     const transport = matchEventBus.getTransport();
     if (transport?.isAvailable() && transport.getCache) {
-      const raw = await transport.getCache(key);
-      if (raw) {
-        try {
-          const parsed = moderationResultSchema.safeParse(JSON.parse(raw));
-          if (parsed.success) return parsed.data;
-        } catch {
-          // Ignore malformed cache payload
+      try {
+        const raw = await transport.getCache(key);
+        if (raw) {
+          try {
+            const parsed = moderationResultSchema.safeParse(JSON.parse(raw));
+            if (parsed.success) return parsed.data;
+          } catch {
+            // Ignore malformed cache payload
+          }
         }
+      } catch (error) {
+        console.warn('[MODERATION] Redis cache read failed:', error);
       }
     }
 
@@ -88,7 +93,11 @@ export class ModerationService {
 
     const transport = matchEventBus.getTransport();
     if (transport?.isAvailable() && transport.setCache) {
-      await transport.setCache(key, JSON.stringify(value), MODERATION_CACHE_TTL_SECONDS);
+      try {
+        await transport.setCache(key, JSON.stringify(value), MODERATION_CACHE_TTL_SECONDS);
+      } catch (error) {
+        console.warn('[MODERATION] Redis cache write failed:', error);
+      }
     }
   }
 
@@ -146,15 +155,16 @@ export class ModerationService {
         source: result.provider
       };
     } catch (err) {
-      if (err instanceof AiUnavailableError || err instanceof Error) {
-        // FAIL CLOSED: never approve or broadcast unmoderated messages when AI providers fail
-        throw new AppError(
-          'Moderation service temporarily unavailable. Please try again shortly.',
-          HTTP_STATUS.SERVICE_UNAVAILABLE,
-          'MODERATION_UNAVAILABLE'
-        );
-      }
-      throw err;
+      console.warn(
+        '[MODERATION] AI moderation unavailable. Using deterministic fallback:',
+        err instanceof Error ? err.message : String(err)
+      );
+
+      return {
+        allowed: true,
+        reason: 'AI moderation unavailable; deterministic checks passed',
+        source: 'fallback'
+      };
     }
   }
 }

@@ -1,3 +1,4 @@
+
 import {
   Bell,
   BellOff,
@@ -25,7 +26,8 @@ export function NotificationSettingsBar() {
     if (
       pushBusy ||
       permission === 'unsupported' ||
-      permission === 'denied'
+      permission === 'denied' ||
+      (permission === 'granted' && !pushConfigured)
     ) {
       return;
     }
@@ -103,7 +105,11 @@ export function NotificationSettingsBar() {
       <button
         type="button"
         onClick={handleNotificationClick}
-        disabled={pushBusy || notificationBlocked}
+        disabled={
+          pushBusy ||
+          notificationBlocked ||
+          (permission === 'granted' && !pushConfigured)
+        }
         aria-label={notificationLabel}
         aria-pressed={notificationActive}
         title={statusNote || notificationDescription}
@@ -140,4 +146,3 @@ export function NotificationSettingsBar() {
     </div>
   );
 }
-

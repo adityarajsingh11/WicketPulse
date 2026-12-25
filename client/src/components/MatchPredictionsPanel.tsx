@@ -1,5 +1,20 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Lock, Shield, Trophy } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clock,
+  Lock,
+  Shield,
+  Trophy,
+  Target,
+  Coins,
+  Activity,
+  Sparkles,
+  Save,
+  Loader2,
+  CalendarDays,
+  Users,
+  Award
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type {
   Match,
@@ -28,6 +43,12 @@ const STATUS_BADGE: Record<string, string> = {
   LOST: 'border-red-500/30 bg-red-500/10 text-red-300',
   VOID: 'border-zinc-600 bg-zinc-800/70 text-zinc-300'
 };
+
+const CARD_CLASS =
+  'group relative flex flex-col gap-5 overflow-hidden rounded-2xl border border-pitch-700/80 bg-gradient-to-br from-pitch-900 via-pitch-950 to-pitch-950 p-5 shadow-lg shadow-black/10 transition-all duration-300 hover:-translate-y-1 hover:border-pulse-500/40 hover:shadow-xl hover:shadow-pulse-500/5 sm:p-6';
+
+const INPUT_CLASS =
+  'w-full rounded-xl border border-pitch-700 bg-pitch-950 px-3.5 py-3 text-sm text-zinc-100 outline-none transition-all placeholder:text-zinc-600 focus:border-pulse-400 focus:ring-2 focus:ring-pulse-500/10 disabled:cursor-not-allowed disabled:opacity-50';
 
 export function MatchPredictionsPanel({ match, refreshSignal }: MatchPredictionsPanelProps) {
   const { isAuthenticated, isAdmin } = useAuth();
@@ -160,76 +181,152 @@ export function MatchPredictionsPanel({ match, refreshSignal }: MatchPredictions
   const teamB = match.teams[1];
 
   return (
-    <div className="space-y-5">
-      <div className="surface-card flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span
-            className={`rounded-full border px-2.5 py-0.5 font-semibold ${
-              data.isDemo
-                ? 'border-sky-500/40 bg-sky-500/10 text-sky-300'
-                : 'border-pulse-500/40 bg-pulse-500/10 text-pulse-lime'
-            }`}
-          >
-            {data.isDemo ? 'Demo Match' : 'Real Match'}
-          </span>
-          {data.locked ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-0.5 font-medium text-red-300">
-              <Lock className="h-3 w-3" />
-              Locked
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 rounded-full border border-pulse-500/30 bg-pulse-500/10 px-2.5 py-0.5 font-medium text-pulse-400">
-              <Clock className="h-3 w-3" />
-              Open
-            </span>
-          )}
-          {data.predictionDeadline && (
-            <span className="text-zinc-400">
-              Deadline: {new Date(data.predictionDeadline).toLocaleString()}
-            </span>
-          )}
-        </div>
-        <div className="text-[11px] text-zinc-400">
-          Win: {data.scoringRules.matchWinnerPoints} pts · Toss: {data.scoringRules.tossWinnerPoints}{' '}
-          pts · Score: {data.scoringRules.scoreExactPoints}/{data.scoringRules.scoreWithin5Points}/
-          {data.scoringRules.scoreWithin15Points} pts
-        </div>
-      </div>
+    <div className="space-y-6">
+      {/* HEADER */}
+      <section className="relative overflow-hidden rounded-2xl border border-pitch-700/80 bg-gradient-to-br from-pitch-900 via-pitch-950 to-pitch-950 p-5 shadow-xl shadow-black/10 sm:p-6">
+        <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-pulse-500/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-20 left-1/3 h-40 w-40 rounded-full bg-emerald-500/5 blur-3xl" />
 
+        <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+          <div>
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-pulse-500/30 bg-pulse-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-pulse-lime">
+                <Activity className="h-3 w-3" />
+                Fan Predictions
+              </span>
+
+              <span
+                className={`rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${data.isDemo
+                  ? 'border-sky-500/30 bg-sky-500/10 text-sky-300'
+                  : 'border-pulse-500/30 bg-pulse-500/10 text-pulse-lime'
+                  }`}
+              >
+                {data.isDemo ? 'Demo Match' : 'Real Match'}
+              </span>
+
+              {data.locked ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-red-300">
+                  <Lock className="h-3 w-3" />
+                  Locked
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                  <Clock className="h-3 w-3" />
+                  Open
+                </span>
+              )}
+            </div>
+
+            <h2 className="font-display text-xl font-bold tracking-tight text-white sm:text-2xl">
+              Make Your Match Prediction
+            </h2>
+            <p className="mt-1.5 max-w-xl text-xs leading-relaxed text-zinc-400 sm:text-sm">
+              Predict the outcome, earn points and compete with fellow cricket fans.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 rounded-xl border border-pitch-700 bg-pitch-950/70 px-4 py-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pulse-500/10 text-pulse-400">
+              <Trophy className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                Match prediction
+              </p>
+              <p className="text-sm font-bold text-zinc-100">
+                {data.scoringRules.matchWinnerPoints} points to win
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="relative mt-5 grid gap-3 border-t border-pitch-700/80 pt-4 sm:grid-cols-3">
+          <div className="flex items-center gap-2 text-xs text-zinc-400">
+            <CalendarDays className="h-4 w-4 text-pulse-400" />
+            <span>
+              {data.predictionDeadline
+                ? `Deadline: ${new Date(data.predictionDeadline).toLocaleString()}`
+                : 'Prediction deadline not set'}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-zinc-400">
+            <Trophy className="h-4 w-4 text-pulse-400" />
+            <span>Winner: {data.scoringRules.matchWinnerPoints} pts</span>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-zinc-400">
+            <Target className="h-4 w-4 text-pulse-400" />
+            <span>
+              Toss: {data.scoringRules.tossWinnerPoints} pts · Score: {data.scoringRules.scoreExactPoints}/
+              {data.scoringRules.scoreWithin5Points}/{data.scoringRules.scoreWithin15Points} pts
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* AUTH / ADMIN NOTICE */}
       {!isAuthenticated ? (
-        <div className="rounded-xl border border-pitch-700 bg-pitch-900/70 px-4 py-3 text-xs text-zinc-300">
-          <Link to="/login" className="font-semibold text-pulse-400 hover:underline">
+        <div className="flex flex-col gap-3 rounded-2xl border border-pitch-700 bg-pitch-900/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pulse-500/10 text-pulse-400">
+              <Lock className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-zinc-100">Join the prediction challenge</p>
+              <p className="mt-0.5 text-xs text-zinc-400">
+                Sign in as a fan to submit or edit your predictions.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/login"
+            className="inline-flex items-center justify-center rounded-xl bg-pulse-500 px-5 py-2.5 text-xs font-bold text-pitch-950 transition hover:bg-pulse-400"
+          >
             Sign in
-          </Link>{' '}
-          as a fan to submit or edit predictions for this match.
+          </Link>
         </div>
       ) : isAdmin ? (
-        <div className="flex items-center gap-2 rounded-xl border border-pulse-500/30 bg-pulse-500/10 px-4 py-3 text-xs text-pulse-lime">
-          <Shield className="h-4 w-4 shrink-0" />
-          <span>
-            Admin view: you can inspect community prediction statistics and settle verified results.
-            Prediction submission is restricted to fans.
-          </span>
+        <div className="flex items-start gap-3 rounded-2xl border border-pulse-500/25 bg-pulse-500/5 p-4">
+          <Shield className="mt-0.5 h-5 w-5 shrink-0 text-pulse-400" />
+          <div>
+            <p className="text-sm font-semibold text-pulse-lime">Administrator view</p>
+            <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+              You can inspect community prediction statistics and settle verified results.
+              Prediction submission is restricted to fans.
+            </p>
+          </div>
         </div>
       ) : null}
 
+      {/* FEEDBACK */}
       {errorMessage && <ErrorState title="Prediction error" message={errorMessage} />}
+
       {feedback && (
-        <div className="flex items-center gap-2 rounded-xl border border-pulse-500/30 bg-pulse-500/10 px-4 py-3 text-xs text-pulse-lime">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
+        <div className="flex items-start gap-3 rounded-xl border border-pulse-500/30 bg-pulse-500/10 px-4 py-3 text-xs text-pulse-lime">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{feedback}</span>
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-3">
-        {/* Match Winner */}
-        <article className="surface-card flex flex-col gap-3 p-5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-sm font-semibold text-zinc-100">Match Winner</h3>
-            <Trophy className="h-4 w-4 text-pulse-400" />
+      {/* PREDICTION CARDS */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {/* MATCH WINNER */}
+        <article className={CARD_CLASS}>
+          <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-pulse-500/5 blur-2xl transition group-hover:bg-pulse-500/10" />
+
+          <div className="relative flex items-start justify-between">
+            <div>
+              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-pulse-500/20 bg-pulse-500/10 text-pulse-400">
+                <Trophy className="h-5 w-5" />
+              </div>
+              <h3 className="font-display text-base font-bold text-white">Match Winner</h3>
+              <p className="mt-1 text-xs text-zinc-500">Who will win this match?</p>
+            </div>
+            <span className="rounded-lg border border-pulse-500/20 bg-pulse-500/10 px-2.5 py-1.5 text-xs font-bold text-pulse-lime">
+              +{data.scoringRules.matchWinnerPoints} pts
+            </span>
           </div>
-          <p className="text-xs text-zinc-400">+{data.scoringRules.matchWinnerPoints} points</p>
-          <div className="grid grid-cols-2 gap-2">
+
+          <div className="relative grid grid-cols-2 gap-2">
             {[teamA, teamB].map((team) => {
               const pick = getUserPick('MATCH_WINNER');
               const selected = pick?.value === team.code;
@@ -239,25 +336,40 @@ export function MatchPredictionsPanel({ match, refreshSignal }: MatchPredictions
                   type="button"
                   disabled={!canPredict || submittingType !== null}
                   onClick={() => void handleSubmit('MATCH_WINNER', team.code)}
-                  className={`rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                    selected
-                      ? 'border-pulse-400 bg-pulse-500/20 text-pulse-lime'
-                      : 'border-pitch-700 bg-pitch-950 text-zinc-200 hover:border-pulse-400/50'
-                  }`}
+                  className={`relative flex min-h-24 flex-col items-center justify-center gap-2 rounded-xl border p-3 text-center transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${selected
+                    ? 'border-pulse-400 bg-pulse-500/15 text-pulse-lime shadow-lg shadow-pulse-500/10'
+                    : 'border-pitch-700 bg-pitch-950/80 text-zinc-300 hover:border-pulse-500/50 hover:bg-pitch-900'
+                    }`}
                 >
-                  {team.code} ({getSummary('MATCH_WINNER').countsByValue[team.code] ?? 0})
+                  {selected && (
+                    <CheckCircle2 className="absolute right-2 top-2 h-4 w-4 text-pulse-400" />
+                  )}
+                  <span className={`text-lg font-black ${selected ? 'text-pulse-lime' : 'text-white'}`}>
+                    {team.code}
+                  </span>
+                  <span className="text-[10px] text-zinc-500">
+                    {getSummary('MATCH_WINNER').countsByValue[team.code] ?? 0} picks
+                  </span>
+                  {selected && (
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-pulse-400">
+                      Your pick
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
+
           {getUserPick('MATCH_WINNER') && (
-            <div className="mt-auto flex items-center justify-between text-[11px]">
-              <span className="text-zinc-400">
-                Your pick:{' '}
-                <strong className="text-zinc-100">{getUserPick('MATCH_WINNER')?.value}</strong>
-              </span>
+            <div className="relative mt-auto flex items-center justify-between gap-2 border-t border-pitch-700/70 pt-4">
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-zinc-500">Your selection</p>
+                <p className="mt-1 text-sm font-bold text-zinc-100">
+                  {getUserPick('MATCH_WINNER')?.value}
+                </p>
+              </div>
               <span
-                className={`rounded-full border px-2 py-0.5 font-medium ${STATUS_BADGE[getUserPick('MATCH_WINNER')!.status]}`}
+                className={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${STATUS_BADGE[getUserPick('MATCH_WINNER')!.status]}`}
               >
                 {getUserPick('MATCH_WINNER')?.status}
                 {getUserPick('MATCH_WINNER')!.pointsAwarded > 0
@@ -268,16 +380,24 @@ export function MatchPredictionsPanel({ match, refreshSignal }: MatchPredictions
           )}
         </article>
 
-        {/* Toss Winner */}
-        <article className="surface-card flex flex-col gap-3 p-5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-sm font-semibold text-zinc-100">Toss Winner</h3>
-            <span className="text-xs font-semibold text-pulse-400">
-              +{data.scoringRules.tossWinnerPoints}
+        {/* TOSS WINNER */}
+        <article className={CARD_CLASS}>
+          <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-amber-500/5 blur-2xl transition group-hover:bg-amber-500/10" />
+
+          <div className="relative flex items-start justify-between">
+            <div>
+              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-amber-500/20 bg-amber-500/10 text-amber-400">
+                <Coins className="h-5 w-5" />
+              </div>
+              <h3 className="font-display text-base font-bold text-white">Toss Winner</h3>
+              <p className="mt-1 text-xs text-zinc-500">Predict the toss winner</p>
+            </div>
+            <span className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-xs font-bold text-amber-300">
+              +{data.scoringRules.tossWinnerPoints} pts
             </span>
           </div>
-          <p className="text-xs text-zinc-400">Predict who wins the coin toss</p>
-          <div className="grid grid-cols-2 gap-2">
+
+          <div className="relative grid grid-cols-2 gap-2">
             {[teamA, teamB].map((team) => {
               const pick = getUserPick('TOSS_WINNER');
               const selected = pick?.value === team.code;
@@ -287,25 +407,40 @@ export function MatchPredictionsPanel({ match, refreshSignal }: MatchPredictions
                   type="button"
                   disabled={!canPredict || submittingType !== null}
                   onClick={() => void handleSubmit('TOSS_WINNER', team.code)}
-                  className={`rounded-xl border px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                    selected
-                      ? 'border-pulse-400 bg-pulse-500/20 text-pulse-lime'
-                      : 'border-pitch-700 bg-pitch-950 text-zinc-200 hover:border-pulse-400/50'
-                  }`}
+                  className={`relative flex min-h-24 flex-col items-center justify-center gap-2 rounded-xl border p-3 text-center transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${selected
+                    ? 'border-amber-400 bg-amber-500/10 text-amber-300 shadow-lg shadow-amber-500/5'
+                    : 'border-pitch-700 bg-pitch-950/80 text-zinc-300 hover:border-amber-500/50 hover:bg-pitch-900'
+                    }`}
                 >
-                  {team.code} ({getSummary('TOSS_WINNER').countsByValue[team.code] ?? 0})
+                  {selected && (
+                    <CheckCircle2 className="absolute right-2 top-2 h-4 w-4 text-amber-400" />
+                  )}
+                  <span className={`text-lg font-black ${selected ? 'text-amber-300' : 'text-white'}`}>
+                    {team.code}
+                  </span>
+                  <span className="text-[10px] text-zinc-500">
+                    {getSummary('TOSS_WINNER').countsByValue[team.code] ?? 0} picks
+                  </span>
+                  {selected && (
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-amber-400">
+                      Your pick
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
+
           {getUserPick('TOSS_WINNER') && (
-            <div className="mt-auto flex items-center justify-between text-[11px]">
-              <span className="text-zinc-400">
-                Your pick:{' '}
-                <strong className="text-zinc-100">{getUserPick('TOSS_WINNER')?.value}</strong>
-              </span>
+            <div className="relative mt-auto flex items-center justify-between gap-2 border-t border-pitch-700/70 pt-4">
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-zinc-500">Your selection</p>
+                <p className="mt-1 text-sm font-bold text-zinc-100">
+                  {getUserPick('TOSS_WINNER')?.value}
+                </p>
+              </div>
               <span
-                className={`rounded-full border px-2 py-0.5 font-medium ${STATUS_BADGE[getUserPick('TOSS_WINNER')!.status]}`}
+                className={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${STATUS_BADGE[getUserPick('TOSS_WINNER')!.status]}`}
               >
                 {getUserPick('TOSS_WINNER')?.status}
                 {getUserPick('TOSS_WINNER')!.pointsAwarded > 0
@@ -316,47 +451,85 @@ export function MatchPredictionsPanel({ match, refreshSignal }: MatchPredictions
           )}
         </article>
 
-        {/* First Innings Score */}
-        <article className="surface-card flex flex-col gap-3 p-5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-sm font-semibold text-zinc-100">1st Innings Score</h3>
-            <span className="text-xs font-semibold text-pulse-400">
-              up to +{data.scoringRules.scoreExactPoints}
+        {/* FIRST INNINGS SCORE */}
+        <article className={CARD_CLASS}>
+          <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-sky-500/5 blur-2xl transition group-hover:bg-sky-500/10" />
+
+          <div className="relative flex items-start justify-between">
+            <div>
+              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-sky-500/20 bg-sky-500/10 text-sky-400">
+                <Target className="h-5 w-5" />
+              </div>
+              <h3 className="font-display text-base font-bold text-white">1st Innings Score</h3>
+              <p className="mt-1 text-xs text-zinc-500">Predict the total runs</p>
+            </div>
+            <span className="rounded-lg border border-sky-500/20 bg-sky-500/10 px-2.5 py-1.5 text-xs font-bold text-sky-300">
+              Up to +{data.scoringRules.scoreExactPoints} pts
             </span>
           </div>
-          <p className="text-xs text-zinc-400">
-            Exact / ±5 / ±15 runs earn points · {getSummary('FIRST_INNINGS_SCORE').totalCount} total
-            pick(s)
-          </p>
-          <form onSubmit={handleScoreForm} className="flex gap-2">
-            <input
-              type="number"
-              min={0}
-              max={600}
-              value={scoreInput}
-              onChange={(e) => setScoreInput(e.target.value)}
-              placeholder={data.isDemo ? 'e.g. 52' : 'e.g. 175'}
-              disabled={!canPredict || submittingType !== null}
-              className="w-full rounded-xl border border-pitch-700 bg-pitch-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-pulse-400 focus:outline-none disabled:opacity-60"
-            />
-            <button
-              type="submit"
-              disabled={!canPredict || submittingType !== null}
-              className="shrink-0 rounded-xl bg-pulse-500 px-3 py-2 text-xs font-semibold text-pitch-950 transition hover:bg-pulse-400 disabled:opacity-60"
-            >
-              Save
-            </button>
-          </form>
-          {getUserPick('FIRST_INNINGS_SCORE') && (
-            <div className="mt-auto flex items-center justify-between text-[11px]">
-              <span className="text-zinc-400">
-                Your pick:{' '}
-                <strong className="text-zinc-100">
-                  {getUserPick('FIRST_INNINGS_SCORE')?.value}
-                </strong>
+
+          <div className="relative rounded-xl border border-pitch-700/70 bg-pitch-950/70 p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <label htmlFor="prediction-score" className="text-xs font-semibold text-zinc-300">
+                Your score prediction
+              </label>
+              <span className="text-[10px] text-zinc-500">
+                {getSummary('FIRST_INNINGS_SCORE').totalCount} total picks
               </span>
+            </div>
+
+            <form onSubmit={handleScoreForm} className="space-y-3">
+              <div className="relative">
+                <input
+                  id="prediction-score"
+                  type="number"
+                  min={0}
+                  max={600}
+                  value={scoreInput}
+                  onChange={(e) => setScoreInput(e.target.value)}
+                  placeholder={data.isDemo ? 'e.g. 52' : 'e.g. 175'}
+                  disabled={!canPredict || submittingType !== null}
+                  className={`${INPUT_CLASS} pr-16 text-lg font-bold tracking-wide`}
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-zinc-500">
+                  RUNS
+                </span>
+              </div>
+
+              <button
+                type="submit"
+                disabled={!canPredict || submittingType !== null}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-pulse-500 px-4 py-3 text-xs font-bold text-pitch-950 shadow-lg shadow-pulse-500/10 transition-all hover:bg-pulse-400 hover:shadow-pulse-500/20 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {submittingType === 'FIRST_INNINGS_SCORE' ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Saving prediction...
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-4 w-4" />
+                    Save Score Prediction
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+
+          <p className="relative text-[10px] leading-relaxed text-zinc-500">
+            Exact score, within ±5 and within ±15 runs earn different points.
+          </p>
+
+          {getUserPick('FIRST_INNINGS_SCORE') && (
+            <div className="relative mt-auto flex items-center justify-between gap-2 border-t border-pitch-700/70 pt-4">
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-zinc-500">Your prediction</p>
+                <p className="mt-1 text-sm font-bold text-zinc-100">
+                  {getUserPick('FIRST_INNINGS_SCORE')?.value} runs
+                </p>
+              </div>
               <span
-                className={`rounded-full border px-2 py-0.5 font-medium ${STATUS_BADGE[getUserPick('FIRST_INNINGS_SCORE')!.status]}`}
+                className={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${STATUS_BADGE[getUserPick('FIRST_INNINGS_SCORE')!.status]}`}
               >
                 {getUserPick('FIRST_INNINGS_SCORE')?.status}
                 {getUserPick('FIRST_INNINGS_SCORE')!.pointsAwarded > 0
@@ -368,67 +541,132 @@ export function MatchPredictionsPanel({ match, refreshSignal }: MatchPredictions
         </article>
       </div>
 
-      {/* Admin-only Verified Settlement Panel */}
+      {/* ADMIN-ONLY VERIFIED SETTLEMENT PANEL */}
       {isAdmin && (
-        <form onSubmit={(e) => void handleSettle(e)} className="surface-card space-y-4 p-5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-pulse-lime">
-            <Shield className="h-4 w-4" />
-            Admin: Settle Match Predictions
+        <form
+          onSubmit={(e) => void handleSettle(e)}
+          className="relative overflow-hidden rounded-2xl border border-pulse-500/25 bg-gradient-to-br from-pitch-900 via-pitch-950 to-pitch-950 p-5 shadow-xl shadow-black/10 sm:p-6"
+        >
+          <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-pulse-500/5 blur-3xl" />
+
+          <div className="relative mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-pulse-500/20 bg-pulse-500/10 text-pulse-400">
+                <Shield className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white">Admin Settlement</h3>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Verify the match result and settle community predictions.
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-pulse-500/25 bg-pulse-500/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-pulse-lime">
+              <Shield className="h-3 w-3" />
+              Admin only
+            </span>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <select
-              value={settleOutcome}
-              onChange={(e) => setSettleOutcome(e.target.value as MatchOutcomeType)}
-              className="rounded-xl border border-pitch-700 bg-pitch-950 px-3 py-2 text-xs text-zinc-100 focus:border-pulse-400 focus:outline-none"
-            >
-              <option value="NORMAL">NORMAL</option>
-              <option value="TIE">TIE</option>
-              <option value="ABANDONED">ABANDONED</option>
-              <option value="NO_RESULT">NO_RESULT</option>
-            </select>
-            <select
-              value={settleWinner}
-              disabled={settleOutcome !== 'NORMAL'}
-              onChange={(e) => setSettleWinner(e.target.value)}
-              className="rounded-xl border border-pitch-700 bg-pitch-950 px-3 py-2 text-xs text-zinc-100 focus:border-pulse-400 focus:outline-none disabled:opacity-50"
-            >
-              <option value={teamA.code}>Winner: {teamA.code}</option>
-              <option value={teamB.code}>Winner: {teamB.code}</option>
-            </select>
-            <select
-              value={settleTossWinner}
-              disabled={settleOutcome === 'ABANDONED' || settleOutcome === 'NO_RESULT'}
-              onChange={(e) => setSettleTossWinner(e.target.value)}
-              className="rounded-xl border border-pitch-700 bg-pitch-950 px-3 py-2 text-xs text-zinc-100 focus:border-pulse-400 focus:outline-none disabled:opacity-50"
-            >
-              <option value={teamA.code}>Toss: {teamA.code}</option>
-              <option value={teamB.code}>Toss: {teamB.code}</option>
-            </select>
-            <input
-              type="number"
-              min={0}
-              max={600}
-              value={settleScore}
-              onChange={(e) => setSettleScore(e.target.value)}
-              placeholder="1st inn score (opt)"
-              className="rounded-xl border border-pitch-700 bg-pitch-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-pulse-400 focus:outline-none"
-            />
-            <select
-              value={settleSource}
-              onChange={(e) => setSettleSource(e.target.value as 'official' | 'simulator')}
-              className="rounded-xl border border-pitch-700 bg-pitch-950 px-3 py-2 text-xs text-zinc-100 focus:border-pulse-400 focus:outline-none"
-            >
-              <option value="official">Source: official</option>
-              <option value="simulator">Source: simulator</option>
-            </select>
+
+          <div className="relative grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                Match outcome
+              </label>
+              <select
+                value={settleOutcome}
+                onChange={(e) => setSettleOutcome(e.target.value as MatchOutcomeType)}
+                className={INPUT_CLASS}
+              >
+                <option value="NORMAL">Normal result</option>
+                <option value="TIE">Tie</option>
+                <option value="ABANDONED">Abandoned</option>
+                <option value="NO_RESULT">No result</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                Match winner
+              </label>
+              <select
+                value={settleWinner}
+                disabled={settleOutcome !== 'NORMAL'}
+                onChange={(e) => setSettleWinner(e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value={teamA.code}>Winner: {teamA.code}</option>
+                <option value={teamB.code}>Winner: {teamB.code}</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                Toss winner
+              </label>
+              <select
+                value={settleTossWinner}
+                disabled={settleOutcome === 'ABANDONED' || settleOutcome === 'NO_RESULT'}
+                onChange={(e) => setSettleTossWinner(e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value={teamA.code}>Toss: {teamA.code}</option>
+                <option value={teamB.code}>Toss: {teamB.code}</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                First innings score (optional)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={600}
+                value={settleScore}
+                onChange={(e) => setSettleScore(e.target.value)}
+                placeholder="Enter total runs"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                Result source
+              </label>
+              <select
+                value={settleSource}
+                onChange={(e) => setSettleSource(e.target.value as 'official' | 'simulator')}
+                className={INPUT_CLASS}
+              >
+                <option value="official">Official</option>
+                <option value="simulator">Simulator</option>
+              </select>
+            </div>
           </div>
-          <button
-            type="submit"
-            disabled={settling}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-pulse-500 px-4 py-2 text-xs font-semibold text-pitch-950 transition hover:bg-pulse-400 disabled:opacity-60"
-          >
-            {settling ? 'Settling...' : 'Settle Verified Result'}
-          </button>
+
+          <div className="relative mt-5 flex flex-col justify-between gap-3 border-t border-pitch-700/70 pt-5 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-2 text-[11px] leading-relaxed text-zinc-500">
+              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>Settlement is a verified administrative action.</span>
+            </div>
+            <button
+              type="submit"
+              disabled={settling}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-pulse-500 px-5 py-3 text-xs font-bold text-pitch-950 shadow-lg shadow-pulse-500/10 transition-all hover:bg-pulse-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {settling ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Settling predictions...
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-4 w-4" />
+                  Settle Verified Result
+                </>
+              )}
+            </button>
+          </div>
         </form>
       )}
     </div>
