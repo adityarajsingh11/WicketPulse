@@ -1,26 +1,45 @@
-
+ <div align="center">
 
 # 🏏 WicketPulse
 
-![Node.js](https://img.shields.io/badge/Node.js-20+-339933?logo=node.js&logoColor=white)
-![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
-![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript&logoColor=white)
-![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?logo=mongodb&logoColor=white)
-![Redis](https://img.shields.io/badge/Redis-Pub%2FSub-DC382D?logo=redis&logoColor=white)
-![WebSocket](https://img.shields.io/badge/WebSocket-Real--Time-010101?logo=socketdotio&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-green)
+### Every Ball. Every Moment. Every Pulse.
 
+**AI-Powered Live Cricket Match Centre**
 
-> 🏆 **India AI Open – Round 2 Submission**
->
-> Built for the problem statement **"Krikbuzz Live: A live cricket match centre with AI"**.
-> The project has been developed and branded as **WicketPulse**.
+Built for **India AI Open – Round 2**  
+Problem Statement: *Krikbuzz Live: A live cricket match centre with AI*  
+Developed and branded as **WicketPulse**.
 
-> **Every Ball. Every Moment. Every Pulse.**
+<img src="docs/wicketpulse-banner.png" alt="WicketPulse - AI Powered Live Cricket Match Centre" width="100%">
+
+![Version](https://img.shields.io/badge/VERSION-1.0.0-blue)
+![License](https://img.shields.io/badge/LICENSE-MIT-green)
+
+<br>
+
+![Frontend](https://img.shields.io/badge/FRONTEND-React%2018-61DAFB?logo=react&logoColor=black)
+![Backend](https://img.shields.io/badge/BACKEND-Node.js-339933?logo=node.js&logoColor=white)
+![Database](https://img.shields.io/badge/DATABASE-MongoDB-47A248?logo=mongodb&logoColor=white)
+
+![Express](https://img.shields.io/badge/EXPRESS-Express.js-000000?logo=express&logoColor=white)
+![Tailwind](https://img.shields.io/badge/TAILWIND-Tailwind%20CSS-06B6D4?logo=tailwindcss&logoColor=white)
+![Vite](https://img.shields.io/badge/BUILD-Vite-646CFF?logo=vite&logoColor=white)
+![Auth](https://img.shields.io/badge/AUTH-JWT-000000?logo=jsonwebtokens&logoColor=white)
+
+![TypeScript](https://img.shields.io/badge/LANGUAGE-TypeScript-3178C6?logo=typescript&logoColor=white)
+![Redis](https://img.shields.io/badge/CACHE-Redis-DC382D?logo=redis&logoColor=white)
+![WebSocket](https://img.shields.io/badge/REAL--TIME-WebSocket-010101?logo=socketdotio&logoColor=white)
+![AI](https://img.shields.io/badge/AI-Gemini%20%26%20Groq-8E75B2)
+
+</div>
+
+---
+
+## 📖 About WicketPulse
 
 WicketPulse is a real-time cricket platform that brings live scores, ball-by-ball updates, match predictions, leaderboards, fan chat and AI-powered features together in one place.
 
-It combines a cricket scoring engine, WebSocket communication, Redis integration and AI services to provide an interactive match experience.
+It combines a cricket scoring engine, WebSocket communication, Redis integration and AI services to deliver an interactive match experience.
 
 ---
 
