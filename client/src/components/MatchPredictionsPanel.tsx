@@ -8,12 +8,9 @@ import {
   Target,
   Coins,
   Activity,
-  Sparkles,
   Save,
   Loader2,
-  CalendarDays,
-  Users,
-  Award
+  CalendarDays
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type {

@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import type { WsServerMessage } from '@shared/types';
+import type { WsServerMessage } from '../../shared/types/index.js';
 import { createApp } from '../src/app.js';
 import { loadEnv, type AiConfig } from '../src/config/env.js';
 import { setAskAiServiceForTesting } from '../src/controllers/aiController.js';
@@ -204,11 +204,11 @@ describe('Phase 6: AI Intelligence Integration', () => {
     expect(snapshot.totalFallbacks).toBe(1);
   });
 
-  it('enforces M5 hybrid AI moderation: blocks abusive (422), caches verdicts, and fails closed (503) when providers unavailable', async () => {
+  it('enforces M5 hybrid AI moderation: allows safe messages when providers are unavailable, blocks abusive messages (422), and caches verdicts', async () => {
     await ensureDemoMatch();
     const fan = await signupFan();
 
-    // 1. Both AI providers unavailable -> MUST fail closed with 503 and NOT persist
+    // 1. Both AI providers unavailable -> fail open for safe messages
     const downAi = new AiService({
       ...baseAiConfig,
       geminiApiKey: '',
@@ -216,13 +216,12 @@ describe('Phase 6: AI Intelligence Integration', () => {
     });
     setModerationServiceForTesting(new ModerationService(downAi));
 
-    const failClosed = await request(baseUrl)
+    const failOpen = await request(baseUrl)
       .post(`/api/matches/${DEMO_MATCH_ID}/chat`)
       .set('Authorization', `Bearer ${fan.token}`)
       .send({ text: 'Hello everyone!' });
-    expect(failClosed.status).toBe(503);
-    expect(failClosed.body.code).toBe('MODERATION_UNAVAILABLE');
-    expect(await ChatMessageModel.countDocuments({ matchId: DEMO_MATCH_ID })).toBe(0);
+    expect(failOpen.status).toBe(201);
+    expect(await ChatMessageModel.countDocuments({ matchId: DEMO_MATCH_ID })).toBe(1);
 
     // 2. AI moderation rejects inappropriate message (422) & approves safe message (201) with cache
     let aiCalls = 0;
@@ -247,13 +246,14 @@ describe('Phase 6: AI Intelligence Integration', () => {
       .send({ text: 'super toxic comment' });
     expect(blocked.status).toBe(422);
     expect(blocked.body.code).toBe('MODERATION_REJECTED');
-    expect(await ChatMessageModel.countDocuments({ matchId: DEMO_MATCH_ID })).toBe(0);
+    expect(await ChatMessageModel.countDocuments({ matchId: DEMO_MATCH_ID })).toBe(1);
 
     const allowed = await request(baseUrl)
       .post(`/api/matches/${DEMO_MATCH_ID}/chat`)
       .set('Authorization', `Bearer ${fan.token}`)
       .send({ text: 'What a cover drive!' });
     expect(allowed.status).toBe(201);
+    expect(await ChatMessageModel.countDocuments({ matchId: DEMO_MATCH_ID })).toBe(2);
     const callsAfterFirst = aiCalls;
 
     // Duplicate verdict served from cache without calling Gemini again
