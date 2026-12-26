@@ -24,7 +24,8 @@ const sportScoreInningsSchema = z
     runs: z.number().optional(),
     score: z.union([z.number(), z.string()]).optional(),
     wickets: z.number().optional(),
-    overs: z.union([z.number(), z.string()]).optional()
+    overs: z.union([z.number(), z.string()]).optional(),
+    super_over: z.boolean().optional()
   })
   .passthrough();
 
@@ -50,32 +51,66 @@ const sportScoreDeliverySchema = z
 
 export const sportScoreMatchSchema = z
   .object({
-    id: z.union([z.string(), z.number()]),
+    id: z.union([z.string(), z.number()]).optional(),
+    url: z.string().trim().min(1).optional().nullable(),
     title: z.string().optional(),
     name: z.string().optional(),
     status: z.string().optional(),
+    status_text: z.string().optional().nullable(),
     state: z.string().optional(),
     format: z.string().optional(),
     match_type: z.string().optional(),
     overs_limit: z.number().optional(),
     venue: z.union([z.string(), z.object({ name: z.string().optional() }).passthrough()]).optional().nullable(),
     start_time: z.string().optional().nullable(),
+    time: z.string().optional().nullable(),
     date: z.string().optional().nullable(),
     updated_at: z.string().optional().nullable(),
     series: z.union([z.string(), z.object({ name: z.string().optional() }).passthrough()]).optional().nullable(),
     tournament: z.union([z.string(), z.object({ name: z.string().optional() }).passthrough()]).optional().nullable(),
+    competition: z.string().optional().nullable(),
+    competition_slug: z.string().optional().nullable(),
+    competition_logo: z.string().optional().nullable(),
+    competition_popular: z.boolean().optional(),
+    country: z.string().optional().nullable(),
+    country_slug: z.string().optional().nullable(),
+    home: z.string().optional().nullable(),
+    away: z.string().optional().nullable(),
+    home_slug: z.string().optional().nullable(),
+    away_slug: z.string().optional().nullable(),
+    home_logo: z.string().optional().nullable(),
+    away_logo: z.string().optional().nullable(),
     home_team: sportScoreTeamSchema.optional(),
     away_team: sportScoreTeamSchema.optional(),
     teams: z.array(sportScoreTeamSchema).optional(),
     home_score: z.union([z.string(), z.number(), z.object({}).passthrough()]).optional().nullable(),
     away_score: z.union([z.string(), z.number(), z.object({}).passthrough()]).optional().nullable(),
+    home_score_text: z.string().optional().nullable(),
+    away_score_text: z.string().optional().nullable(),
+    home_innings: z.array(sportScoreInningsSchema).optional(),
+    away_innings: z.array(sportScoreInningsSchema).optional(),
     innings: z.array(sportScoreInningsSchema).optional(),
     scorecard: z.array(sportScoreInningsSchema).optional(),
     deliveries: z.array(sportScoreDeliverySchema).optional(),
+    coverage_mlive: z.boolean().optional(),
+    live_minute: z.union([z.string(), z.number()]).optional().nullable(),
     result: z.string().optional().nullable(),
-    result_text: z.string().optional().nullable()
+    result_text: z.string().optional().nullable(),
+    winner: z.string().optional().nullable()
   })
-  .passthrough();
+  .passthrough()
+  .refine(
+    (m) => {
+      const hasExplicitId = m.id !== undefined && String(m.id).trim().length > 0;
+      const hasUrl = typeof m.url === 'string' && m.url.trim().length > 0;
+      const hasSlugAndTime =
+        Boolean(m.home_slug?.trim()) &&
+        Boolean(m.away_slug?.trim()) &&
+        Boolean((m.time ?? m.start_time ?? m.date)?.trim());
+      return hasExplicitId || hasUrl || hasSlugAndTime;
+    },
+    { message: 'SportScore match must provide a stable identifier (id, url, or slugs with start time)' }
+  );
 
 export const sportScoreListResponseSchema = z.union([
   z.array(sportScoreMatchSchema),

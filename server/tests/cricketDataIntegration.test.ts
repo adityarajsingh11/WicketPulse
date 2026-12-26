@@ -426,4 +426,122 @@ describe('Real Cricket Data Integration (SportScore + CricketData)', () => {
     expect(healthRes.body).toHaveProperty('providers.sportscore');
     expect(healthRes.body).toHaveProperty('providers.cricketdata');
   });
+
+  it('validates & normalizes the actual live SportScore payload shape (home/away/home_innings/url/status_text)', async () => {
+    const quota = new CricketDataQuotaManager();
+    const health = new CricketDataHealthMonitor();
+
+    const realShapePayload = {
+      sport: 'cricket',
+      date: '2026-12-27',
+      count: 2,
+      matches: [
+        {
+          home: 'Australia',
+          away: 'New Zealand',
+          home_logo: 'https://img.thesports.com/v2/team/home.png',
+          away_logo: 'https://img.thesports.com/v2/team/away.png',
+          home_score: '81/3',
+          away_score: '0/0',
+          status: 'live',
+          status_text: 'End of day',
+          coverage_mlive: true,
+          live_minute: null,
+          time: '2026-12-25T23:30:00+00:00',
+          competition: 'Test Series Australia vs New Zealand',
+          url: '/cricket/match/australia-vs-new-zealand/',
+          home_slug: 'australia',
+          away_slug: 'new-zealand',
+          home_score_text: '81/3',
+          away_score_text: '0/0',
+          home_innings: [{ runs: 81, wickets: 3, overs: '29', super_over: false }],
+          away_innings: [{ runs: 0, wickets: 0, overs: '0', super_over: false }],
+          result_text: '',
+          winner: ''
+        },
+        {
+          home: 'India',
+          away: 'England',
+          status: 'finished',
+          status_text: 'Completed',
+          time: '2026-12-26T10:00:00+00:00',
+          competition: 'India vs England T20I',
+          url: '/cricket/match/india-vs-england/',
+          home_slug: 'india',
+          away_slug: 'england',
+          home_innings: [{ runs: 180, wickets: 5, overs: '20', super_over: false }],
+          away_innings: [{ runs: 165, wickets: 8, overs: '20', super_over: false }],
+          result_text: 'India won by 15 runs',
+          winner: 'home'
+        }
+      ]
+    };
+
+    const ssProvider = new SportScoreProvider({
+      baseUrl: 'https://sportscore.test',
+      quotaManager: quota,
+      healthMonitor: health,
+      maxRetries: 0,
+      fetchImpl: async () =>
+        new Response(JSON.stringify(realShapePayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+    });
+
+    const service = new CricketDataService({
+      sportScoreProvider: ssProvider,
+      cricketDataProvider: new CricketDataOrgProvider({
+        baseUrl: 'https://api.cricapi.test/v1',
+        apiKey: '',
+        quotaManager: quota,
+        healthMonitor: health
+      }),
+      quotaManager: quota,
+      healthMonitor: health
+    });
+
+    const res = await service.getLiveMatches();
+    expect(res.sourceType).toBe('REAL_API');
+    expect(res.provider).toBe('sportscore');
+    expect(res.matches).toHaveLength(2);
+
+    const testMatch = res.matches[0]!;
+    // Stable ID derived from url + scheduled start date (never bare team names)
+    expect(testMatch.providerMatchId).toBe('australia-vs-new-zealand-2026-12-25');
+    expect(testMatch.id).toBe('ss-australia-vs-new-zealand-2026-12-25');
+    expect(testMatch.title).toBe('Australia vs New Zealand');
+    expect(testMatch.teams[0].name).toBe('Australia');
+    expect(testMatch.teams[1].name).toBe('New Zealand');
+    // End of day must NOT be blindly treated as active LIVE play
+    expect(testMatch.status).toBe('INNINGS_BREAK');
+    // Empty away_innings (0/0 in 0 ov) skipped so currentInnings remains 1
+    expect(testMatch.innings).toHaveLength(1);
+    expect(testMatch.innings[0]?.runs).toBe(81);
+    expect(testMatch.innings[0]?.wickets).toBe(3);
+    expect(testMatch.innings[0]?.overs).toBe('29.0');
+    expect(testMatch.currentInnings).toBe(1);
+    // No deliveries supplied -> explicitly unavailable even with coverage_mlive: true
+    expect(testMatch.ballByBallAvailable).toBe(false);
+    expect(testMatch.attribution?.label).toBe('Powered by SportScore');
+
+    const completedMatch = res.matches[1]!;
+    expect(completedMatch.status).toBe('COMPLETED');
+    expect(completedMatch.innings).toHaveLength(2);
+    expect(completedMatch.resultText).toBe('India won by 15 runs');
+
+    // Reject payload missing all stable identifiers (no id, no url, no time)
+    const unsafeSs = new SportScoreProvider({
+      baseUrl: 'https://sportscore.test',
+      quotaManager: new CricketDataQuotaManager(),
+      healthMonitor: new CricketDataHealthMonitor(),
+      maxRetries: 0,
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({ matches: [{ home: 'Team X', away: 'Team Y', status: 'live' }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    });
+    await expect(unsafeSs.getLiveMatches()).rejects.toThrow(/schema validation/i);
+  });
 });

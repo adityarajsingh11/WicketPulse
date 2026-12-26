@@ -139,13 +139,73 @@ export function buildInternalRealMatchId(
   return `${prefix}-${clean}`;
 }
 
+function deriveSportScoreMatchId(raw: ValidatedSportScoreMatch): string {
+  if (raw.id !== undefined && String(raw.id).trim().length > 0) {
+    return String(raw.id).trim();
+  }
+
+  const startDate = parseDateSafe(raw.time ?? raw.start_time ?? raw.date);
+  const dateSuffix = startDate ? `-${startDate.toISOString().slice(0, 10)}` : '';
+
+  if (typeof raw.url === 'string' && raw.url.trim().length > 0) {
+    const slug = raw.url
+      .trim()
+      .replace(/^https?:\/\/[^/]+/i, '')
+      .replace(/^\/+|\/+$/g, '')
+      .replace(/^cricket\/match\//i, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '');
+    if (slug.length > 0) {
+      return `${slug}${dateSuffix}`.slice(0, 48);
+    }
+  }
+
+  const homeSlug = (raw.home_slug ?? '').trim().replace(/[^a-zA-Z0-9_-]+/g, '-');
+  const awaySlug = (raw.away_slug ?? '').trim().replace(/[^a-zA-Z0-9_-]+/g, '-');
+  return `${homeSlug}-vs-${awaySlug}${dateSuffix}`.slice(0, 48);
+}
+
+function normalizeSportScoreStatus(
+  status?: string,
+  statusText?: string | null,
+  resultText?: string | null,
+  winner?: string | null
+): MatchStatus {
+  const s = (status ?? '').trim().toLowerCase();
+  const st = (statusText ?? '').trim().toLowerCase();
+  const res = (resultText ?? '').trim();
+  const win = (winner ?? '').trim();
+
+  if (
+    res.length > 0 ||
+    win.length > 0 ||
+    /(finished|completed|ended|won|result|abandon|no result|drawn|tied|cancelled|canceled)/i.test(
+      `${s} ${st}`
+    )
+  ) {
+    return 'COMPLETED';
+  }
+
+  // Do NOT treat status: "live" alone as active play when status_text indicates a break or end of day
+  if (/(end of day|stumps|innings break|break|lunch|tea|delay|rain|postponed|suspended)/i.test(st)) {
+    return 'INNINGS_BREAK';
+  }
+
+  if (/(live|in progress|in_progress|batting|bowling)/i.test(s)) {
+    return 'LIVE';
+  }
+
+  return normalizeStatus(statusText ?? status);
+}
+
 export function normalizeSportScoreMatch(raw: ValidatedSportScoreMatch): ExternalMatchSnapshot {
-  const providerMatchId = String(raw.id);
+  const providerMatchId = deriveSportScoreMatchId(raw);
   const rawTeamA = raw.home_team ?? raw.teams?.[0];
   const rawTeamB = raw.away_team ?? raw.teams?.[1];
 
-  const nameA = rawTeamA?.name ?? 'Team A';
-  const nameB = rawTeamB?.name ?? 'Team B';
+  const nameA = rawTeamA?.name ?? raw.home?.trim() ?? 'Team A';
+  const nameB = rawTeamB?.name ?? raw.away?.trim() ?? 'Team B';
   const teams = normalizeDistinctTeamPair(
     {
       code: deriveTeamCode(nameA, rawTeamA?.code ?? rawTeamA?.short_name ?? rawTeamA?.shortName),
@@ -161,14 +221,6 @@ export function normalizeSportScoreMatch(raw: ValidatedSportScoreMatch): Externa
     }
   );
 
-  const { format, oversLimit } = normalizeFormat(raw.format ?? raw.match_type);
-  const status = normalizeStatus(raw.status ?? raw.state);
-  const venue =
-    typeof raw.venue === 'string'
-      ? raw.venue
-      : raw.venue && typeof raw.venue === 'object' && typeof raw.venue.name === 'string'
-        ? raw.venue.name
-        : '';
   const seriesName =
     typeof raw.series === 'string'
       ? raw.series
@@ -178,26 +230,84 @@ export function normalizeSportScoreMatch(raw: ValidatedSportScoreMatch): Externa
           ? raw.tournament
           : raw.tournament && typeof raw.tournament === 'object' && typeof raw.tournament.name === 'string'
             ? raw.tournament.name
-            : null;
+            : typeof raw.competition === 'string' && raw.competition.trim().length > 0
+              ? raw.competition.trim()
+              : null;
 
-  const rawInnings = raw.innings ?? raw.scorecard ?? [];
-  const innings: InningsSummary[] = rawInnings.slice(0, 2).map((inn, idx) => {
+  const { format, oversLimit } = normalizeFormat(
+    raw.format ?? raw.match_type ?? seriesName ?? undefined
+  );
+  const status = normalizeSportScoreStatus(
+    raw.status ?? raw.state,
+    raw.status_text,
+    raw.result_text ?? raw.result,
+    raw.winner
+  );
+  const venue =
+    typeof raw.venue === 'string'
+      ? raw.venue
+      : raw.venue && typeof raw.venue === 'object' && typeof raw.venue.name === 'string'
+        ? raw.venue.name
+        : '';
+
+  // Combine home_innings / away_innings when present (actual live SportScore format)
+  const combinedInnings: Array<{
+    teamCode: string;
+    oppCode: string;
+    runs: number;
+    wickets: number;
+    overs: number | string | undefined;
+  }> = [];
+
+  if (Array.isArray(raw.home_innings) || Array.isArray(raw.away_innings)) {
+    const pushTeamInnings = (
+      list: typeof raw.home_innings,
+      teamCode: string,
+      oppCode: string
+    ) => {
+      for (const inn of list ?? []) {
+        if (inn.super_over) continue;
+        const runs = typeof inn.runs === 'number' ? inn.runs : 0;
+        const wickets = Math.min(10, Math.max(0, inn.wickets ?? 0));
+        const { legalBalls } = parseOversToLegalBalls(inn.overs);
+        // Skip empty unstarted placeholder innings (0/0 in 0 overs)
+        if (runs === 0 && wickets === 0 && legalBalls === 0) continue;
+        combinedInnings.push({ teamCode, oppCode, runs, wickets, overs: inn.overs });
+      }
+    };
+    pushTeamInnings(raw.home_innings, teams[0].code, teams[1].code);
+    pushTeamInnings(raw.away_innings, teams[1].code, teams[0].code);
+  } else {
+    const rawInnings = raw.innings ?? raw.scorecard ?? [];
+    for (let idx = 0; idx < rawInnings.length; idx++) {
+      const inn = rawInnings[idx]!;
+      const battingTeam = idx === 0 ? teams[0] : teams[1];
+      const bowlingTeam = idx === 0 ? teams[1] : teams[0];
+      const runs =
+        typeof inn.runs === 'number'
+          ? inn.runs
+          : Number.parseInt(String(inn.score ?? 0), 10) || 0;
+      const wickets = Math.min(10, Math.max(0, inn.wickets ?? 0));
+      combinedInnings.push({
+        teamCode: deriveTeamCode(inn.batting_team ?? inn.team ?? battingTeam.name, battingTeam.code),
+        oppCode: deriveTeamCode(inn.bowling_team ?? bowlingTeam.name, bowlingTeam.code),
+        runs,
+        wickets,
+        overs: inn.overs
+      });
+    }
+  }
+
+  const innings: InningsSummary[] = combinedInnings.slice(0, 2).map((inn, idx) => {
     const number: 1 | 2 = idx === 0 ? 1 : 2;
-    const battingTeam =
-      idx === 0 ? teams[0] : teams[1];
-    const bowlingTeam =
-      idx === 0 ? teams[1] : teams[0];
-    const runs = typeof inn.runs === 'number' ? inn.runs : Number.parseInt(String(inn.score ?? 0), 10) || 0;
-    const wickets = Math.min(10, Math.max(0, inn.wickets ?? 0));
     const { overs, legalBalls } = parseOversToLegalBalls(inn.overs);
-    const runRate = legalBalls > 0 ? Number(((runs * 6) / legalBalls).toFixed(2)) : 0;
-
+    const runRate = legalBalls > 0 ? Number(((inn.runs * 6) / legalBalls).toFixed(2)) : 0;
     return {
       number,
-      battingCode: deriveTeamCode(inn.batting_team ?? inn.team ?? battingTeam.name, battingTeam.code),
-      bowlingCode: deriveTeamCode(inn.bowling_team ?? bowlingTeam.name, bowlingTeam.code),
-      runs,
-      wickets,
+      battingCode: inn.teamCode,
+      bowlingCode: inn.oppCode,
+      runs: inn.runs,
+      wickets: inn.wickets,
       legalBalls,
       overs,
       runRate
@@ -247,6 +357,8 @@ export function normalizeSportScoreMatch(raw: ValidatedSportScoreMatch): Externa
       };
     });
 
+  const resultTextRaw = (raw.result_text ?? raw.result ?? '').trim();
+
   return {
     provider: 'sportscore',
     providerMatchId,
@@ -255,17 +367,18 @@ export function normalizeSportScoreMatch(raw: ValidatedSportScoreMatch): Externa
     oversLimit,
     status,
     venue,
-    startTime: parseDateSafe(raw.start_time ?? raw.date),
+    startTime: parseDateSafe(raw.start_time ?? raw.time ?? raw.date),
     seriesName,
     teams,
     innings,
     currentInnings: innings.length >= 2 ? 2 : 1,
-    resultText: raw.result_text ?? raw.result ?? null,
+    resultText: resultTextRaw.length > 0 ? resultTextRaw : null,
     dataUpdatedAt: parseDateSafe(raw.updated_at),
     coverage: {
       liveScores: true,
       fixtures: true,
       scorecard: innings.length > 0,
+      // Explicitly false unless actual delivery data is supplied
       ballByBall: deliveries.length > 0,
       teams: true,
       players: false,
