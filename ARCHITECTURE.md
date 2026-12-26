@@ -8,11 +8,18 @@ WicketPulse is a real-time cricket platform that brings live scores, ball-by-bal
 
 It uses React and TypeScript for the frontend, Node.js and Express for the backend, MongoDB for data storage, and WebSockets for real-time communication.
 
+
+
 **Project:** WicketPulse  
 **Architecture:** TypeScript ESM Monorepo  
-**Frontend:** React + Vite  
-**Backend:** Node.js + Express  
-**Database:** MongoDB Atlas  
+**Frontend:** React + Vite + TypeScript  
+**Backend:** Node.js + Express + TypeScript  
+**Database:** MongoDB Atlas + Mongoose  
+**Real-Time Communication:** Native WebSocket (`ws`)  
+**Caching & Pub/Sub:** Redis  
+**AI Integration:** Google Gemini + Groq  
+**Authentication:** JWT + bcrypt  
+**Notifications:** Web Push + Service Worker  
 **Deployment:** Vercel + Render (Prepared)
 
 ---
@@ -184,7 +191,7 @@ WicketPulse/
 ├── render.yaml
 ├── package.json
 ├── README.md
-└── IMPLEMENTATION_STATUS.md
+└── ARCHITECTURE.md
 ```
 
 ### 📂 Folder Responsibilities
@@ -820,62 +827,11 @@ WicketPulse is prepared for deployment using Vercel and Render.
 | Frontend | Vercel | `client/vercel.json` |
 | Backend API & WebSocket | Render | `render.yaml` |
 | Database | MongoDB Atlas | `MONGODB_URI` |
-| Cache | Redis (Optional) | `REDIS_URL` |
+| Cache | Redis | `REDIS_URL` |
 | Primary AI | Google Gemini | `GEMINI_API_KEY` |
 | Backup AI | Groq | `GROQ_API_KEY` |
 
-### Deployment Architecture
 
-```mermaid
-flowchart TB
-    subgraph Client["Frontend SPA (client/ — Vercel)"]
-        UI["React 18 + Vite 6 + Tailwind CSS"]
-        Ctx["Theme / Notification / Auth Contexts"]
-        Api["Axios Client (/api/*)"]
-        WsC["Native WebSocket Client (/ws)"]
-        SW["Service Worker (public/sw.js)"]
-    end
-
-    subgraph Server["Backend Server (server/ — Render)"]
-        Express["Express 4 App (app.ts)"]
-        WS["WicketPulseWsServer (ws)"]
-        Sim["SimulatorManager (Mongo Lease)"]
-        Engine["Cricket Engine (Pure TS)"]
-        Bus["MatchEventBus (Dedupe + Fan-Out)"]
-        AI["AiService + CommentaryWorker"]
-        Push["PushNotificationService (web-push)"]
-    end
-
-    subgraph Data["Data & External Services"]
-        Mongo[("MongoDB Atlas\n(Source of Truth)")]
-        Redis[("Redis (Optional)\nPub/Sub + Cache")]
-        Gemini["Google Gemini API\n(Primary AI)"]
-        Groq["Groq API\n(Backup AI)"]
-        PushSvc["Browser Push Services\n(VAPID)"]
-    end
-
-    UI --> Ctx
-    UI --> Api
-    UI --> WsC
-    Api -->|"HTTPS REST"| Express
-    WsC <-->|"WSS /ws?matchId&since"| WS
-    SW <-- "Web Push" --- PushSvc
-
-    Express --> Engine
-    Express --> AI
-    Express --> Push
-    Sim --> Engine
-    Engine -->|"Persist First"| Mongo
-    Express --> Mongo
-    WS -->|"Replay since seq"| Mongo
-    Engine --> Bus
-    Bus <-->|"Pub/Sub"| Redis
-    Bus --> WS
-    AI --> Gemini
-    AI -.->|"Fallback"| Groq
-    AI --> Mongo
-    Push --> PushSvc
-```
 
 ### ⚙️ Backend Environment Variables
 
