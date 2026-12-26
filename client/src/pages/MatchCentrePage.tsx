@@ -186,9 +186,11 @@ function describeBall(ball: BallEvent): string {
 }
 
 function ScorecardTable({
-  innings
+  innings,
+  isExternalMatch = false
 }: {
   innings: InningsSummary;
+  isExternalMatch?: boolean;
 }) {
   const batting = innings.battingCard ?? [];
   const bowling = innings.bowlingCard ?? [];
@@ -249,7 +251,9 @@ function ScorecardTable({
                     colSpan={7}
                     className="py-5 text-center text-zinc-500"
                   >
-                    No batting figures recorded yet.
+                    {isExternalMatch
+                      ? 'Detailed batting figures unavailable from the provider for this match.'
+                      : 'No batting figures recorded yet.'}
                   </td>
                 </tr>
               ) : (
@@ -893,58 +897,89 @@ export function MatchCentrePage() {
           </div>
 
           {/* Teams and Score */}
-          <div className="grid items-center gap-4 rounded-2xl border border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-800 dark:bg-[#080d0b] sm:grid-cols-[1fr_auto_1fr] sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-sm font-black text-emerald-600 dark:text-emerald-400">
-                {match.teams[0].code}
-              </div>
+          <div className="grid items-start gap-4 rounded-2xl border border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-800 dark:bg-[#080d0b] sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:p-6">
+            {([0, 1] as const).map((teamIdx) => {
+              const team = match.teams[teamIdx];
+              const teamInnings = match.innings.filter(
+                (inn) => inn.battingCode.toUpperCase() === team.code.toUpperCase()
+              );
+              const latestTeamInn = teamInnings[teamInnings.length - 1] ?? null;
+              const isBattingNow =
+                activeInnings !== null &&
+                activeInnings.battingCode.toUpperCase() === team.code.toUpperCase();
+              const isRight = teamIdx === 1;
+              const badgeColors =
+                teamIdx === 0
+                  ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                  : 'border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400';
 
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
-                  {match.teams[0].name}
-                </p>
-                <p className="text-[10px] text-zinc-500">Team 1</p>
-              </div>
-            </div>
+              const teamBlock = (
+                <div
+                  key={team.code}
+                  className={`flex items-start gap-3 ${isRight ? 'flex-row-reverse text-right' : 'text-left'}`}
+                >
+                  <div
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border text-sm font-black ${badgeColors}`}
+                  >
+                    {team.code}
+                  </div>
+                  <div className={`min-w-0 flex-1 ${isRight ? 'text-right' : 'text-left'}`}>
+                    <div
+                      className={`flex flex-wrap items-center gap-1.5 ${isRight ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
+                        {team.name}
+                      </p>
+                      {isBattingNow && (
+                        <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                          Inn {activeInnings.number}
+                        </span>
+                      )}
+                    </div>
 
-            <div className="flex items-center justify-center gap-4 sm:flex-col sm:gap-1">
-              <span className="text-xs font-black tracking-widest text-emerald-500">
-                VS
-              </span>
-
-              {activeInnings && (
-                <div className="text-center">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                    {match.teams.find(
-                      (t) => t.code.toUpperCase() === activeInnings.battingCode.toUpperCase()
-                    )?.name ?? activeInnings.battingCode}{' '}
-                    · Innings {activeInnings.number}
-                  </p>
-                  <p className="font-display text-3xl font-black tracking-tight text-zinc-900 dark:text-white sm:text-4xl">
-                    {activeInnings.runs}
-                    <span className="mx-1 text-zinc-400">/</span>
-                    {activeInnings.wickets}
-                  </p>
-
-                  <p className="mt-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                    {activeInnings.overs} overs
-                  </p>
+                    {teamInnings.length > 0 ? (
+                      <div className="mt-1">
+                        <p className="font-display text-2xl font-black tracking-tight text-zinc-900 dark:text-white sm:text-3xl">
+                          {teamInnings.map((ti, i) => (
+                            <span key={ti.number}>
+                              {i > 0 && (
+                                <span className="mx-1.5 text-base font-semibold text-zinc-400">
+                                  &amp;
+                                </span>
+                              )}
+                              {ti.runs}
+                              <span className="mx-0.5 text-zinc-400">/</span>
+                              {ti.wickets}
+                            </span>
+                          ))}
+                        </p>
+                        <p className="mt-0.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                          {latestTeamInn ? `${latestTeamInn.overs} overs` : ''}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="mt-1.5 text-xs font-medium text-zinc-400">
+                        {match.status === 'UPCOMING' ? 'Upcoming' : 'Yet to bat'}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
+              );
 
-            <div className="flex items-center justify-end gap-3 text-right">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-zinc-900 dark:text-white">
-                  {match.teams[1].name}
-                </p>
-                <p className="text-[10px] text-zinc-500">Team 2</p>
-              </div>
-
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-sky-500/20 bg-sky-500/10 text-sm font-black text-sky-600 dark:text-sky-400">
-                {match.teams[1].code}
-              </div>
-            </div>
+              if (teamIdx === 0) {
+                return (
+                  <div key={`slot-${team.code}`} className="contents">
+                    {teamBlock}
+                    <div className="flex items-center justify-center py-1 sm:flex-col sm:gap-1 sm:py-0">
+                      <span className="text-xs font-black tracking-widest text-emerald-500">
+                        VS
+                      </span>
+                    </div>
+                  </div>
+                );
+              }
+              return teamBlock;
+            })}
           </div>
 
           {/* Score Metrics */}
@@ -1409,6 +1444,7 @@ export function MatchCentrePage() {
                   <ScorecardTable
                     key={inn.number}
                     innings={inn}
+                    isExternalMatch={Boolean(match.provider)}
                   />
                 ))
               )}

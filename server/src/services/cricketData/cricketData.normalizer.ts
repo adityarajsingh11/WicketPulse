@@ -247,11 +247,12 @@ export function normalizeSportScoreMatch(raw: ValidatedSportScoreMatch): Externa
     raw.result_text ?? raw.result,
     raw.winner
   );
+  const venueRaw = raw.venue;
   const venue =
-    typeof raw.venue === 'string'
-      ? raw.venue
-      : raw.venue && typeof raw.venue === 'object' && typeof raw.venue.name === 'string'
-        ? raw.venue.name
+    typeof venueRaw === 'string' && venueRaw.trim().length > 0
+      ? venueRaw.trim()
+      : venueRaw && typeof venueRaw === 'object' && typeof venueRaw.name === 'string'
+        ? venueRaw.name.trim()
         : '';
 
   // Combine home_innings / away_innings when present (actual live SportScore format)

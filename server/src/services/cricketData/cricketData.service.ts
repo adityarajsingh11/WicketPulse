@@ -416,29 +416,59 @@ export class CricketDataService {
     }
 
     // Use CricketData scorecard enrichment if configured (10 hits/call -> aggressive caching!)
-    if (existing.provider === 'cricketdata' && this.cricketData.isConfigured()) {
+    let targetCricketDataId: string | null =
+      existing.provider === 'cricketdata' ? existing.providerMatchId : null;
+
+    // Cross-provider enrichment for SportScore matches: ONLY match an existing CricketData record in MongoDB (0 list hits)
+    if (!targetCricketDataId && existing.provider === 'sportscore' && this.cricketData.isConfigured()) {
+      const teamA = existing.teams[0]?.name ?? '';
+      const teamB = existing.teams[1]?.name ?? '';
+      if (teamA && teamB) {
+        const matchedCd = await MatchModel.findOne({
+          provider: 'cricketdata',
+          format: existing.format,
+          'teams.name': { $all: [new RegExp(teamA, 'i'), new RegExp(teamB, 'i')] }
+        })
+          .select('providerMatchId venue')
+          .lean();
+        if (matchedCd?.providerMatchId) {
+          targetCricketDataId = matchedCd.providerMatchId;
+          if (!existing.venue && matchedCd.venue) {
+            existing.venue = matchedCd.venue;
+            await existing.save();
+          }
+        }
+      }
+    }
+
+    if (targetCricketDataId && this.cricketData.isConfigured()) {
       const cacheTtlSeconds =
         existing.status === 'COMPLETED'
           ? COMPLETED_SCORECARD_CACHE_TTL_SECONDS
           : DEFAULT_CRICKETDATA_CACHE_TTL_SECONDS;
       try {
-        const sc = await this.cricketData.getScorecard(existing.providerMatchId, {
+        const sc = await this.cricketData.getScorecard(targetCricketDataId, {
           cacheTtlSeconds
         });
         if (sc) {
-          existing.innings = sc.innings;
+          const hasDetails = sc.innings.some(
+            (inn) => (inn.battingCard?.length ?? 0) > 0 || (inn.bowlingCard?.length ?? 0) > 0
+          );
+          if (hasDetails) {
+            existing.innings = sc.innings;
+          }
           existing.lastSyncedAt = new Date();
           existing.sourceStatus = 'ok';
           await existing.save();
           return {
             matchId: existing._id,
-            provider: 'cricketdata',
+            provider: existing.provider,
             sourceType: 'REAL_API',
             sourceStatus: 'ok',
-            innings: sc.innings,
+            innings: hasDetails ? sc.innings : existing.innings,
             lastSyncedAt: existing.lastSyncedAt.toISOString(),
             dataUpdatedAt: sc.dataUpdatedAt ? sc.dataUpdatedAt.toISOString() : null,
-            attribution: sc.attribution
+            attribution: existing.attribution ?? sc.attribution
           };
         }
       } catch {

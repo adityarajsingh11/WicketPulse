@@ -720,4 +720,168 @@ describe('Real Cricket Data Integration (SportScore + CricketData)', () => {
     expect(quota.canConsume('cricketdata', 10)).toBe(false);
     expect(quota.canConsume('cricketdata', 1)).toBe(true);
   });
+
+  it('enriches SportScore Test match scorecard & venue from existing CricketData record without fabricating missing data', async () => {
+    const quota = new CricketDataQuotaManager();
+    const health = new CricketDataHealthMonitor();
+    let cdScorecardCalls = 0;
+
+    const cdProvider = new CricketDataOrgProvider({
+      baseUrl: 'https://api.cricapi.test/v1',
+      apiKey: 'fake-key',
+      quotaManager: quota,
+      healthMonitor: health,
+      maxRetries: 0,
+      fetchImpl: async () => {
+        cdScorecardCalls += 1;
+        return new Response(
+          JSON.stringify(
+            sampleCricketDataEnvelope(
+              {
+                id: 'cd-sa-eng-test',
+                name: 'South Africa vs England Test',
+                matchType: 'test',
+                status: 'Day 2 Stumps',
+                venue: 'SuperSport Park, Centurion',
+                teams: ['South Africa', 'England'],
+                score: [
+                  { r: 247, w: 10, o: 75.4, inning: 'South Africa Inning 1' },
+                  { r: 8, w: 0, o: 4.0, inning: 'England Inning 1' }
+                ],
+                scorecard: [
+                  {
+                    inning: 'South Africa Inning 1',
+                    batting: [
+                      {
+                        batsman: { id: 'sa1', name: 'T. Bavuma' },
+                        'dismissal-text': 'c Root b Wood',
+                        r: 72,
+                        b: 140,
+                        '4s': 8,
+                        '6s': 0,
+                        sr: 51.4
+                      }
+                    ],
+                    bowling: [
+                      {
+                        bowler: { id: 'en1', name: 'M. Wood' },
+                        o: 18,
+                        r: 56,
+                        w: 3,
+                        eco: 3.1
+                      }
+                    ],
+                    extras: { b: 4, lb: 2, w: 1, nb: 0, r: 7 }
+                  },
+                  {
+                    inning: 'England Inning 1',
+                    batting: [],
+                    bowling: []
+                  }
+                ]
+              },
+              30,
+              100
+            )
+          ),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+    });
+
+    const service = new CricketDataService({
+      sportScoreProvider: new SportScoreProvider({
+        baseUrl: 'https://sportscore.test',
+        quotaManager: quota,
+        healthMonitor: health,
+        maxRetries: 0,
+        fetchImpl: async () => new Response('[]', { status: 200 })
+      }),
+      cricketDataProvider: cdProvider,
+      quotaManager: quota,
+      healthMonitor: health
+    });
+
+    // Seed SportScore Test match (no venue, no batting/bowling cards)
+    await service.upsertExternalMatch({
+      provider: 'sportscore',
+      providerMatchId: 'sa-eng-test-2026-12-26',
+      title: 'South Africa vs England',
+      format: 'TEST',
+      oversLimit: null,
+      status: 'INNINGS_BREAK',
+      venue: '',
+      startTime: new Date('2026-12-26T08:00:00Z'),
+      seriesName: 'Test Series South Africa vs England',
+      teams: [
+        { code: 'SA', name: 'South Africa', players: [] },
+        { code: 'ENG', name: 'England', players: [] }
+      ],
+      innings: [
+        { number: 1, battingCode: 'SA', bowlingCode: 'ENG', runs: 247, wickets: 10, legalBalls: 454, overs: '75.4', runRate: 3.26 },
+        { number: 2, battingCode: 'ENG', bowlingCode: 'SA', runs: 8, wickets: 0, legalBalls: 24, overs: '4.0', runRate: 2.0 }
+      ],
+      currentInnings: 2,
+      resultText: null,
+      dataUpdatedAt: null,
+      coverage: {
+        liveScores: true,
+        fixtures: true,
+        scorecard: true,
+        ballByBall: false,
+        teams: true,
+        players: false,
+        series: true
+      },
+      attribution: { label: 'Powered by SportScore', url: 'https://sportscore.com' },
+      deliveries: []
+    });
+
+    // Seed matching CricketData record with venue
+    await service.upsertExternalMatch({
+      provider: 'cricketdata',
+      providerMatchId: 'cd-sa-eng-test',
+      title: 'South Africa vs England Test',
+      format: 'TEST',
+      oversLimit: null,
+      status: 'INNINGS_BREAK',
+      venue: 'SuperSport Park, Centurion',
+      startTime: new Date('2026-12-26T08:00:00Z'),
+      seriesName: null,
+      teams: [
+        { code: 'SA', name: 'South Africa', players: [] },
+        { code: 'ENG', name: 'England', players: [] }
+      ],
+      innings: [],
+      currentInnings: 1,
+      resultText: null,
+      dataUpdatedAt: null,
+      coverage: {
+        liveScores: true,
+        fixtures: true,
+        scorecard: false,
+        ballByBall: false,
+        teams: true,
+        players: true,
+        series: false
+      },
+      attribution: null,
+      deliveries: []
+    });
+
+    // Cross-provider enrichment populates batting/bowling/extras AND copies verified venue
+    const enriched = await service.getScorecard('ss-sa-eng-test-2026-12-26');
+    expect(cdScorecardCalls).toBe(1);
+    expect(enriched?.innings[0]?.battingCard?.[0]?.name).toBe('T. Bavuma');
+    expect(enriched?.innings[0]?.bowlingCard?.[0]?.name).toBe('M. Wood');
+    expect(enriched?.innings[0]?.extras?.total).toBe(7);
+
+    // Venue persisted & preserved via REST API response
+    const saved = await MatchModel.findById('ss-sa-eng-test-2026-12-26').lean();
+    expect(saved?.venue).toBe('SuperSport Park, Centurion');
+
+    const apiRes = await request(baseUrl).get('/api/matches/ss-sa-eng-test-2026-12-26');
+    expect(apiRes.status).toBe(200);
+    expect(apiRes.body.match.venue).toBe('SuperSport Park, Centurion');
+  });
 });
