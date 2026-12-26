@@ -31,7 +31,7 @@ function toEngineState(doc: MatchDocument): EngineMatchState {
 
   return {
     id: plain._id,
-    oversLimit: plain.oversLimit,
+    oversLimit: plain.oversLimit ?? 5,
     status: plain.status,
     cycle: plain.cycle,
     teams: [
@@ -48,7 +48,7 @@ function toEngineState(doc: MatchDocument): EngineMatchState {
         players: teamB.players.map((p) => ({ ...p }))
       }
     ],
-    currentInnings: plain.currentInnings,
+    currentInnings: plain.currentInnings === 2 ? 2 : 1,
     innings: plain.innings.map((inn) => ({
       number: inn.number,
       battingCode: inn.battingCode,
@@ -255,7 +255,11 @@ export async function stepMatchSimulation(
     }
 
     // G2: Fire-and-forget async AI innings summary on innings completion
-    if (applied.inningsCompleted && process.env.NODE_ENV !== 'test') {
+    if (
+      applied.inningsCompleted &&
+      (applied.ballEvent.innings === 1 || applied.ballEvent.innings === 2) &&
+      process.env.NODE_ENV !== 'test'
+    ) {
       void generateInningsSummary(
         applied.ballEvent.matchId,
         applied.ballEvent.cycle,

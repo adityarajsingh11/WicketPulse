@@ -59,11 +59,15 @@ function normalizeDistinctTeamPair(rawA: Team, rawB: Team): [Team, Team] {
   return [rawA, rawB];
 }
 
-function normalizeFormat(raw?: string): { format: MatchFormat; oversLimit: number } {
+function normalizeFormat(raw?: string): { format: MatchFormat; oversLimit: number | null } {
   const lower = (raw ?? '').toLowerCase();
-  if (lower.includes('t5')) return { format: 'T5', oversLimit: 5 };
-  if (lower.includes('t20') || lower.includes('twenty')) return { format: 'T20', oversLimit: 20 };
-  if (lower.includes('odi') || lower.includes('one day') || lower.includes('50')) {
+  if (/\btest\b|test series|first[- ]?class/i.test(lower)) {
+    return { format: 'TEST', oversLimit: null };
+  }
+  if (/\bt10\b/i.test(lower)) return { format: 'T10', oversLimit: 10 };
+  if (/\bt5\b/i.test(lower)) return { format: 'T5', oversLimit: 5 };
+  if (/\bt20\b|t20i|twenty/i.test(lower)) return { format: 'T20', oversLimit: 20 };
+  if (/\bodi\b|one[- ]?day|\b50 overs?\b/i.test(lower)) {
     return { format: 'ODI', oversLimit: 50 };
   }
   return { format: 'CUSTOM', oversLimit: 20 };
@@ -298,8 +302,9 @@ export function normalizeSportScoreMatch(raw: ValidatedSportScoreMatch): Externa
     }
   }
 
-  const innings: InningsSummary[] = combinedInnings.slice(0, 2).map((inn, idx) => {
-    const number: 1 | 2 = idx === 0 ? 1 : 2;
+  const maxInnings = format === 'TEST' ? 4 : 2;
+  const innings: InningsSummary[] = combinedInnings.slice(0, maxInnings).map((inn, idx) => {
+    const number = (idx + 1) as 1 | 2 | 3 | 4;
     const { overs, legalBalls } = parseOversToLegalBalls(inn.overs);
     const runRate = legalBalls > 0 ? Number(((inn.runs * 6) / legalBalls).toFixed(2)) : 0;
     return {
@@ -359,6 +364,8 @@ export function normalizeSportScoreMatch(raw: ValidatedSportScoreMatch): Externa
 
   const resultTextRaw = (raw.result_text ?? raw.result ?? '').trim();
 
+  const currentInnings = (Math.min(4, Math.max(1, innings.length || 1))) as 1 | 2 | 3 | 4;
+
   return {
     provider: 'sportscore',
     providerMatchId,
@@ -371,7 +378,7 @@ export function normalizeSportScoreMatch(raw: ValidatedSportScoreMatch): Externa
     seriesName,
     teams,
     innings,
-    currentInnings: innings.length >= 2 ? 2 : 1,
+    currentInnings,
     resultText: resultTextRaw.length > 0 ? resultTextRaw : null,
     dataUpdatedAt: parseDateSafe(raw.updated_at),
     coverage: {
@@ -442,10 +449,17 @@ export function normalizeCricketDataMatch(raw: ValidatedCricketDataMatch): Exter
 
   const { format, oversLimit } = normalizeFormat(raw.matchType);
   const status = normalizeStatus(raw.status, raw.matchStarted, raw.matchEnded);
-  const innings: InningsSummary[] = (raw.score ?? []).slice(0, 2).map((sc, idx) => {
-    const number: 1 | 2 = idx === 0 ? 1 : 2;
-    const battingTeam = idx === 0 ? teams[0] : teams[1];
-    const bowlingTeam = idx === 0 ? teams[1] : teams[0];
+  const maxInnings = format === 'TEST' ? 4 : 2;
+  const innings: InningsSummary[] = (raw.score ?? []).slice(0, maxInnings).map((sc, idx) => {
+    const number = (idx + 1) as 1 | 2 | 3 | 4;
+    const inningLabel = (sc.inning ?? '').toLowerCase();
+    const matchedTeamIdx = teams.findIndex((t) =>
+      inningLabel.includes(t.name.toLowerCase())
+    );
+    const battingIdx = matchedTeamIdx >= 0 ? matchedTeamIdx : idx % 2;
+    const bowlingIdx = battingIdx === 0 ? 1 : 0;
+    const battingTeam = teams[battingIdx]!;
+    const bowlingTeam = teams[bowlingIdx]!;
     const runs = Math.max(0, sc.r ?? 0);
     const wickets = Math.min(10, Math.max(0, sc.w ?? 0));
     const { overs, legalBalls } = parseOversToLegalBalls(sc.o);
@@ -463,6 +477,8 @@ export function normalizeCricketDataMatch(raw: ValidatedCricketDataMatch): Exter
     };
   });
 
+  const currentInnings = (Math.min(4, Math.max(1, innings.length || 1))) as 1 | 2 | 3 | 4;
+
   return {
     provider: 'cricketdata',
     providerMatchId: raw.id,
@@ -475,7 +491,7 @@ export function normalizeCricketDataMatch(raw: ValidatedCricketDataMatch): Exter
     seriesName: null,
     teams,
     innings,
-    currentInnings: innings.length >= 2 ? 2 : 1,
+    currentInnings,
     resultText: status === 'COMPLETED' ? raw.status ?? null : null,
     dataUpdatedAt: null,
     coverage: {
@@ -496,8 +512,16 @@ export function normalizeCricketDataScorecard(
   raw: ValidatedCricketDataScorecard
 ): ExternalScorecardResult {
   const base = normalizeCricketDataMatch(raw);
-  const innings: InningsSummary[] = (raw.scorecard ?? []).slice(0, 2).map((inn, idx) => {
+  const maxInnings = base.format === 'TEST' ? 4 : 2;
+  const innings: InningsSummary[] = (raw.scorecard ?? []).slice(0, maxInnings).map((inn, idx) => {
     const baseInn = base.innings[idx];
+    const inningLabel = (inn.inning ?? '').toLowerCase();
+    const matchedTeamIdx = base.teams.findIndex((t) =>
+      inningLabel.includes(t.name.toLowerCase())
+    );
+    const battingIdx = matchedTeamIdx >= 0 ? matchedTeamIdx : idx % 2;
+    const bowlingIdx = battingIdx === 0 ? 1 : 0;
+
     const battingCard: BatterScorecardEntry[] = (inn.batting ?? []).map((b, bIdx) => ({
       playerId: b.batsman?.id ?? `bat-${bIdx + 1}`,
       name: b.batsman?.name ?? `Batter ${bIdx + 1}`,
@@ -526,15 +550,31 @@ export function normalizeCricketDataScorecard(
       };
     });
 
+    const rawExtras = inn.extras;
+    const extras = rawExtras
+      ? {
+          wides: Math.max(0, rawExtras.w ?? 0),
+          noBalls: Math.max(0, rawExtras.nb ?? 0),
+          byes: Math.max(0, rawExtras.b ?? 0),
+          legByes: Math.max(0, rawExtras.lb ?? 0),
+          total: Math.max(
+            0,
+            rawExtras.r ??
+              (rawExtras.w ?? 0) + (rawExtras.nb ?? 0) + (rawExtras.b ?? 0) + (rawExtras.lb ?? 0)
+          )
+        }
+      : undefined;
+
     return {
-      number: idx === 0 ? 1 : 2,
-      battingCode: baseInn?.battingCode ?? base.teams[idx === 0 ? 0 : 1].code,
-      bowlingCode: baseInn?.bowlingCode ?? base.teams[idx === 0 ? 1 : 0].code,
-      runs: baseInn?.runs ?? battingCard.reduce((sum, r) => sum + r.runs, 0),
+      number: (idx + 1) as 1 | 2 | 3 | 4,
+      battingCode: baseInn?.battingCode ?? base.teams[battingIdx]!.code,
+      bowlingCode: baseInn?.bowlingCode ?? base.teams[bowlingIdx]!.code,
+      runs: baseInn?.runs ?? battingCard.reduce((sum, r) => sum + r.runs, 0) + (extras?.total ?? 0),
       wickets: baseInn?.wickets ?? bowlingCard.reduce((sum, r) => sum + r.wickets, 0),
       legalBalls: baseInn?.legalBalls ?? 0,
       overs: baseInn?.overs ?? '0.0',
       runRate: baseInn?.runRate ?? 0,
+      ...(extras ? { extras } : {}),
       battingCard,
       bowlingCard
     };

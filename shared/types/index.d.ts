@@ -31,7 +31,7 @@ export interface AuthResponse {
 
 /* -------------------- Matches & Teams -------------------- */
 
-export type MatchFormat = 'T5' | 'T20' | 'ODI' | 'CUSTOM';
+export type MatchFormat = 'TEST' | 'ODI' | 'T20' | 'T10' | 'T5' | 'CUSTOM';
 
 export type MatchStatus = 'UPCOMING' | 'LIVE' | 'INNINGS_BREAK' | 'COMPLETED';
 
@@ -211,7 +211,7 @@ export interface FallOfWicket {
 }
 
 export interface InningsSummary {
-  number: 1 | 2;
+  number: 1 | 2 | 3 | 4;
   battingCode: string;
   bowlingCode: string;
   runs: number;
@@ -246,7 +246,7 @@ export interface Match {
   id: string;
   title: string;
   format: MatchFormat;
-  oversLimit: number;
+  oversLimit: number | null;
   status: MatchStatus;
   venue?: string;
   startTime?: string | null;
@@ -265,7 +265,7 @@ export interface Match {
   cycle: number;
   teams: [Team, Team];
   toss?: TossInfo | null;
-  currentInnings: 1 | 2;
+  currentInnings: 1 | 2 | 3 | 4;
   innings: InningsSummary[];
   seq: number;
   version?: number;
@@ -291,7 +291,7 @@ export interface CreateMatchInput {
   id?: string;
   title: string;
   format?: MatchFormat;
-  oversLimit?: number;
+  oversLimit?: number | null;
   status?: MatchStatus;
   venue?: string;
   startTime?: string | null;
@@ -299,7 +299,7 @@ export interface CreateMatchInput {
   isDemo?: boolean;
   teams: [Team, Team];
   toss?: TossInfo | null;
-  currentInnings?: 1 | 2;
+  currentInnings?: 1 | 2 | 3 | 4;
   innings?: InningsSummary[];
   resultText?: string | null;
 }
@@ -307,7 +307,7 @@ export interface CreateMatchInput {
 export interface UpdateMatchInput {
   title?: string;
   format?: MatchFormat;
-  oversLimit?: number;
+  oversLimit?: number | null;
   status?: MatchStatus;
   venue?: string;
   startTime?: string | null;
@@ -315,7 +315,7 @@ export interface UpdateMatchInput {
   isDemo?: boolean;
   teams?: [Team, Team];
   toss?: TossInfo | null;
-  currentInnings?: 1 | 2;
+  currentInnings?: 1 | 2 | 3 | 4;
   innings?: InningsSummary[];
   resultText?: string | null;
 }
@@ -361,7 +361,8 @@ export interface WicketAlertEvent {
   score: ScoreSnapshot;
   seq: number;
   cycle: number;
-  innings: 1 | 2;
+  /** 1..4 for Test matches, 1..2 for limited-overs matches */
+  innings: 1 | 2 | 3 | 4;
   ts: string;
 }
 
@@ -400,7 +401,8 @@ export interface BallEvent {
   matchId: string;
   seq: number;
   cycle: number;
-  innings: 1 | 2;
+  /** 1..4 for Test matches, 1..2 for limited-overs matches */
+  innings: 1 | 2 | 3 | 4;
   /** 1-based over number (e.g., 1..5 for demo match) */
   over: number;
   ballInOver: number;
@@ -665,7 +667,8 @@ export interface InningsAiSummary {
   id: string;
   matchId: string;
   cycle: number;
-  innings: 1 | 2;
+  /** 1..4 for Test matches, 1..2 for limited-overs matches */
+  innings: 1 | 2 | 3 | 4;
   battingCode: string;
   bowlingCode: string;
   runs: number;

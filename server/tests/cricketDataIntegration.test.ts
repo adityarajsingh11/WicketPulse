@@ -19,6 +19,7 @@ import { SportScoreProvider } from '../src/services/cricketData/providers/sportS
 import { DEMO_MATCH_ID, ensureDemoMatch } from '../src/services/demoFixture.js';
 import { stepMatchSimulation } from '../src/services/liveMatchService.js';
 import { matchEventBus } from '../src/services/matchEventBus.js';
+import { simulatorManager } from '../src/services/simulatorService.js';
 import { WicketPulseWsServer } from '../src/sockets/wsServer.js';
 import { runCricketSyncCycle } from '../src/workers/cricketSync.worker.js';
 
@@ -543,5 +544,180 @@ describe('Real Cricket Data Integration (SportScore + CricketData)', () => {
         )
     });
     await expect(unsafeSs.getLiveMatches()).rejects.toThrow(/schema validation/i);
+  });
+
+  it('maps TEST/ODI/T20/T10/T5/CUSTOM formats, supports 4-innings Test matches, guards simulatorManager.start(), and enforces 10-hit scorecard cost & caching', async () => {
+    const quota = new CricketDataQuotaManager();
+    const health = new CricketDataHealthMonitor();
+    let scorecardFetchCount = 0;
+
+    const ssTest = new SportScoreProvider({
+      baseUrl: 'https://sportscore.test',
+      quotaManager: quota,
+      healthMonitor: health,
+      maxRetries: 0,
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            matches: [
+              {
+                home: 'South Africa',
+                away: 'England',
+                status: 'live',
+                status_text: 'Day 4',
+                time: '2026-12-26T08:00:00+00:00',
+                competition: 'England tour of South Africa Test Series',
+                url: '/cricket/match/sa-vs-eng-test/',
+                home_slug: 'south-africa',
+                away_slug: 'england',
+                home_innings: [
+                  { runs: 310, wickets: 10, overs: '98.2', super_over: false },
+                  { runs: 225, wickets: 6, overs: '71.4', super_over: false }
+                ],
+                away_innings: [
+                  { runs: 280, wickets: 10, overs: '86.0', super_over: false },
+                  { runs: 190, wickets: 10, overs: '62.5', super_over: false }
+                ]
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    });
+
+    const cdProvider = new CricketDataOrgProvider({
+      baseUrl: 'https://api.cricapi.test/v1',
+      apiKey: 'fake-key',
+      quotaManager: quota,
+      healthMonitor: health,
+      maxRetries: 0,
+      fetchImpl: async (url) => {
+        const u = String(url);
+        if (u.includes('match_scorecard')) {
+          scorecardFetchCount += 1;
+          await new Promise((r) => setTimeout(r, 25));
+          return new Response(
+            JSON.stringify(
+              sampleCricketDataEnvelope(
+                {
+                  id: 'cd-t10-1',
+                  name: 'T10 League Match',
+                  matchType: 't10',
+                  status: 'Team A won by 10 runs',
+                  teams: ['Team Alpha', 'Team Beta'],
+                  score: [{ r: 112, w: 4, o: 10, inning: 'Team Alpha Inning 1' }],
+                  scorecard: [
+                    {
+                      inning: 'Team Alpha Inning 1',
+                      batting: [
+                        {
+                          batsman: { id: 'p1', name: 'A. Batter' },
+                          'dismissal-text': 'not out',
+                          r: 55,
+                          b: 28,
+                          '4s': 5,
+                          '6s': 3,
+                          sr: 196.4
+                        }
+                      ],
+                      bowling: [
+                        {
+                          bowler: { id: 'b1', name: 'B. Bowler' },
+                          o: 2,
+                          r: 22,
+                          w: 1,
+                          eco: 11.0
+                        }
+                      ],
+                      extras: { w: 3, nb: 1, b: 0, lb: 2, r: 6 }
+                    }
+                  ],
+                  matchStarted: true,
+                  matchEnded: true
+                },
+                20,
+                100
+              )
+            ),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(JSON.stringify(sampleCricketDataEnvelope([])), { status: 200 });
+      }
+    });
+
+    const service = new CricketDataService({
+      sportScoreProvider: ssTest,
+      cricketDataProvider: cdProvider,
+      quotaManager: quota,
+      healthMonitor: health
+    });
+
+    // 1. TEST format & 4 innings preserved (no 2-innings truncation, oversLimit is null)
+    const testLive = await service.getLiveMatches();
+    const testMatch = testLive.matches[0]!;
+    expect(testMatch.format).toBe('TEST');
+    expect(testMatch.oversLimit).toBeNull();
+    expect(testMatch.innings).toHaveLength(4);
+    expect(testMatch.currentInnings).toBe(4);
+
+    // 2. simulatorManager.start() MUST reject real external API match with 409
+    await expect(simulatorManager.start(testMatch.id)).rejects.toMatchObject({
+      code: 'REAL_MATCH_SIMULATION_FORBIDDEN',
+      statusCode: 409
+    });
+    expect(simulatorManager.isRunning(testMatch.id)).toBe(false);
+
+    // 3. Seed completed CricketData T10 match without detailed scorecard
+    await service.upsertExternalMatch({
+      provider: 'cricketdata',
+      providerMatchId: 'cd-t10-1',
+      title: 'T10 League Match',
+      format: 'T10',
+      oversLimit: 10,
+      status: 'COMPLETED',
+      venue: 'Test Ground',
+      startTime: null,
+      seriesName: null,
+      teams: [
+        { code: 'TA', name: 'Team Alpha', players: [] },
+        { code: 'TB', name: 'Team Beta', players: [] }
+      ],
+      innings: [],
+      currentInnings: 1,
+      resultText: 'Team A won by 10 runs',
+      dataUpdatedAt: null,
+      coverage: {
+        liveScores: true,
+        fixtures: true,
+        scorecard: false,
+        ballByBall: false,
+        teams: true,
+        players: true,
+        series: false
+      },
+      attribution: null,
+      deliveries: []
+    });
+
+    // 4. Concurrent scorecard requests deduplicate into EXACTLY 1 provider call (10 hits cost)
+    const [sc1, sc2] = await Promise.all([
+      service.getScorecard('cd-cd-t10-1'),
+      service.getScorecard('cd-cd-t10-1')
+    ]);
+    expect(scorecardFetchCount).toBe(1);
+    expect(sc1?.innings[0]?.battingCard?.[0]?.name).toBe('A. Batter');
+    expect(sc1?.innings[0]?.bowlingCard?.[0]?.name).toBe('B. Bowler');
+    expect(sc1?.innings[0]?.extras?.total).toBe(6);
+    expect(sc2?.innings[0]?.extras?.wides).toBe(3);
+
+    // 5. Completed match scorecard served from DB on subsequent call (0 extra provider calls)
+    await service.getScorecard('cd-cd-t10-1');
+    expect(scorecardFetchCount).toBe(1);
+
+    // 6. Variable 10-hit cost check: when only 5 hits remain, scorecard call MUST be blocked
+    quota.syncProviderReportedQuota('cricketdata', 95, 100);
+    expect(quota.canConsume('cricketdata', 10)).toBe(false);
+    expect(quota.canConsume('cricketdata', 1)).toBe(true);
   });
 });

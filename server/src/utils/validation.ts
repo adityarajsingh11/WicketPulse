@@ -53,7 +53,7 @@ export const matchIdParamSchema = z.object({
     )
 });
 
-export const matchFormatSchema = z.enum(['T5', 'T20', 'ODI', 'CUSTOM']);
+export const matchFormatSchema = z.enum(['TEST', 'ODI', 'T20', 'T10', 'T5', 'CUSTOM']);
 export const matchStatusSchema = z.enum(['UPCOMING', 'LIVE', 'INNINGS_BREAK', 'COMPLETED']);
 
 export const listMatchesQuerySchema = z.object({
@@ -83,7 +83,7 @@ const tossSchema = z.object({
 });
 
 const inningsSummarySchema = z.object({
-  number: z.union([z.literal(1), z.literal(2)]),
+  number: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   battingCode: z.string().trim().min(2).max(6).toUpperCase(),
   bowlingCode: z.string().trim().min(2).max(6).toUpperCase(),
   runs: z.number().int().min(0).default(0),
@@ -98,7 +98,7 @@ export const createMatchSchema = z
     id: z.string().trim().regex(MATCH_ID_REGEX, 'Invalid match ID format').optional(),
     title: z.string().trim().min(3, 'Title must be at least 3 characters').max(120),
     format: matchFormatSchema.default('T5'),
-    oversLimit: z.number().int().min(1).max(50).default(5),
+    oversLimit: z.number().int().min(1).max(50).nullable().optional().default(5),
     status: matchStatusSchema.default('UPCOMING'),
     venue: z.string().trim().max(120).default(''),
     startTime: z.string().datetime({ message: 'startTime must be a valid ISO-8601 datetime' }).nullable().optional(),
@@ -110,8 +110,8 @@ export const createMatchSchema = z
     isDemo: z.boolean().optional(),
     teams: z.tuple([teamSchema, teamSchema]),
     toss: tossSchema.nullable().optional(),
-    currentInnings: z.union([z.literal(1), z.literal(2)]).default(1),
-    innings: z.array(inningsSummarySchema).max(2).optional(),
+    currentInnings: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).default(1),
+    innings: z.array(inningsSummarySchema).max(4).optional(),
     resultText: z.string().trim().max(200).nullable().optional()
   })
   .superRefine((data, ctx) => {

@@ -33,7 +33,7 @@ interface VerifiedMatchStats {
   status: string;
   venue: string;
   format: string;
-  oversLimit: number;
+  oversLimit: number | null;
   cycle: number;
   resultText: string | null;
   totalBallsRecorded: number;

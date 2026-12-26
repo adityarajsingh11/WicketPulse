@@ -30,7 +30,7 @@ export interface IMatch {
   _id: string;
   title: string;
   format: MatchFormat;
-  oversLimit: number;
+  oversLimit: number | null;
   status: MatchStatus;
   venue: string;
   startTime: Date | null;
@@ -48,7 +48,7 @@ export interface IMatch {
   cycle: number;
   teams: Team[];
   toss: TossInfo | null;
-  currentInnings: 1 | 2;
+  currentInnings: 1 | 2 | 3 | 4;
   innings: InningsSummary[];
   seq: number;
   version: number;
@@ -147,7 +147,7 @@ const fallOfWicketSchema = new Schema<FallOfWicket>(
 
 const inningsSummarySchema = new Schema<InningsSummary>(
   {
-    number: { type: Number, required: true, enum: [1, 2] },
+    number: { type: Number, required: true, enum: [1, 2, 3, 4] },
     battingCode: { type: String, required: true, trim: true, uppercase: true },
     bowlingCode: { type: String, required: true, trim: true, uppercase: true },
     runs: { type: Number, required: true, min: 0, default: 0 },
@@ -196,16 +196,16 @@ const matchSchema = new Schema<IMatch>(
     },
     format: {
       type: String,
-      enum: ['T5', 'T20', 'ODI', 'CUSTOM'] satisfies MatchFormat[],
+      enum: ['TEST', 'ODI', 'T20', 'T10', 'T5', 'CUSTOM'] satisfies MatchFormat[],
       default: 'T5',
       required: true
     },
     oversLimit: {
       type: Number,
-      required: true,
+      required: false,
       min: [1, 'oversLimit must be at least 1'],
       max: [50, 'oversLimit must be at most 50'],
-      default: 5
+      default: null
     },
     status: {
       type: String,
@@ -318,7 +318,7 @@ const matchSchema = new Schema<IMatch>(
     },
     currentInnings: {
       type: Number,
-      enum: [1, 2],
+      enum: [1, 2, 3, 4],
       default: 1,
       required: true
     },

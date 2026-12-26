@@ -228,11 +228,23 @@ const cricketDataBowlingRowSchema = z
   })
   .passthrough();
 
+const cricketDataExtrasSchema = z
+  .object({
+    r: z.number().optional(),
+    b: z.number().optional(),
+    lb: z.number().optional(),
+    w: z.number().optional(),
+    nb: z.number().optional(),
+    p: z.number().optional()
+  })
+  .passthrough();
+
 const cricketDataScorecardInningSchema = z
   .object({
     inning: z.string().optional(),
     batting: z.array(cricketDataBattingRowSchema).optional(),
-    bowling: z.array(cricketDataBowlingRowSchema).optional()
+    bowling: z.array(cricketDataBowlingRowSchema).optional(),
+    extras: cricketDataExtrasSchema.optional()
   })
   .passthrough();
 

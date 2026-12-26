@@ -40,6 +40,7 @@ import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { useMatchWebSocket } from '../hooks/useMatchWebSocket';
 import { fetchInningsSummaries } from '../services/aiService';
+import { fetchCricketScorecard } from '../services/cricketDataService';
 import { isNormalizedApiError } from '../services/apiClient';
 import {
   fetchMatchBalls,
@@ -400,6 +401,8 @@ export function MatchCentrePage() {
   const [lastSimulatorAction, setLastSimulatorAction] = useState<
     'step' | 'start' | 'pause' | null
   >(null);
+  const [scorecardLoading, setScorecardLoading] = useState(false);
+  const scorecardLoadedForRef = useRef<string | null>(null);
 
   const lastSeqRef = useRef<number>(0);
 
@@ -695,6 +698,47 @@ export function MatchCentrePage() {
     );
   }, [activeInnings]);
 
+  // Lazily fetch detailed scorecard once when user opens the Scorecard tab on a real external match
+  useEffect(() => {
+    if (
+      activeTab !== 'scorecard' ||
+      !match ||
+      !match.provider ||
+      scorecardLoadedForRef.current === match.id
+    ) {
+      return;
+    }
+
+    scorecardLoadedForRef.current = match.id;
+    let cancelled = false;
+    setScorecardLoading(true);
+    void fetchCricketScorecard(match.id)
+      .then((sc) => {
+        if (!cancelled && sc.innings.length > 0) {
+          setMatch((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  innings: sc.innings,
+                  lastSyncedAt: sc.lastSyncedAt ?? prev.lastSyncedAt,
+                  sourceStatus: sc.sourceStatus
+                }
+              : prev
+          );
+        }
+      })
+      .catch(() => {
+        // Keep existing stored match summary safely on failure
+      })
+      .finally(() => {
+        if (!cancelled) setScorecardLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, match]);
+
   const tabs = [
     { key: 'feed', label: 'Live Feed', count: balls.length, icon: Radio },
     { key: 'scorecard', label: 'Scorecard', icon: ClipboardList },
@@ -826,7 +870,9 @@ export function MatchCentrePage() {
               <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">
                 <span className="inline-flex items-center gap-1.5">
                   <Trophy className="h-3.5 w-3.5 text-emerald-500" />
-                  {match.format} · {match.oversLimit} overs
+                  {match.format === 'TEST' || match.oversLimit === null
+                    ? `${match.format} · Unlimited overs`
+                    : `${match.format} · ${match.oversLimit} overs`}
                 </span>
 
                 {match.venue && (
@@ -868,6 +914,12 @@ export function MatchCentrePage() {
 
               {activeInnings && (
                 <div className="text-center">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    {match.teams.find(
+                      (t) => t.code.toUpperCase() === activeInnings.battingCode.toUpperCase()
+                    )?.name ?? activeInnings.battingCode}{' '}
+                    · Innings {activeInnings.number}
+                  </p>
                   <p className="font-display text-3xl font-black tracking-tight text-zinc-900 dark:text-white sm:text-4xl">
                     {activeInnings.runs}
                     <span className="mx-1 text-zinc-400">/</span>
@@ -913,9 +965,11 @@ export function MatchCentrePage() {
                 </p>
                 <p className="mt-1 text-xl font-bold text-zinc-900 dark:text-white">
                   {activeInnings.overs}
-                  <span className="ml-1 text-xs font-normal text-zinc-500">
-                    / {match.oversLimit}
-                  </span>
+                  {match.oversLimit !== null && (
+                    <span className="ml-1 text-xs font-normal text-zinc-500">
+                      / {match.oversLimit}
+                    </span>
+                  )}
                 </p>
               </div>
 
@@ -1057,15 +1111,20 @@ export function MatchCentrePage() {
               </div>
             ) : (
               <p className="text-xs text-zinc-400">
-                Waiting for deliveries...
+                {match.provider && !match.ballByBallAvailable
+                  ? 'Ball-by-ball data unavailable for this match.'
+                  : 'Waiting for deliveries...'}
               </p>
             )}
           </div>
         </div>
       </motion.section>
 
-      {/* Admin Simulator Controls */}
-      {isAdmin && (
+      {/* Admin Simulator Controls (never shown for external real API matches) */}
+      {isAdmin &&
+        !match.provider &&
+        match.sourceType !== 'REAL_API' &&
+        match.sourceType !== 'API_UNAVAILABLE' && (
         <section className={`${cardClass} space-y-4 p-4 sm:p-5`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -1338,7 +1397,9 @@ export function MatchCentrePage() {
                 </p>
               </div>
 
-              {match.innings.length === 0 ? (
+              {scorecardLoading ? (
+                <LoadingState label="Loading detailed scorecard..." />
+              ) : match.innings.length === 0 ? (
                 <EmptyState
                   title="Scorecard unavailable"
                   description="No innings have been initialized for this match yet."

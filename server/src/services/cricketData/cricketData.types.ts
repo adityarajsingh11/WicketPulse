@@ -56,14 +56,14 @@ export interface ExternalMatchSnapshot {
   providerMatchId: string;
   title: string;
   format: MatchFormat;
-  oversLimit: number;
+  oversLimit: number | null;
   status: MatchStatus;
   venue: string;
   startTime: Date | null;
   seriesName: string | null;
   teams: [Team, Team];
   innings: InningsSummary[];
-  currentInnings: 1 | 2;
+  currentInnings: 1 | 2 | 3 | 4;
   resultText: string | null;
   dataUpdatedAt: Date | null;
   coverage: CricketCoverageInfo;
@@ -97,7 +97,10 @@ export interface CricketDataProvider {
   getLiveMatches(): Promise<ExternalMatchSnapshot[]>;
   getFixtures(offset?: number): Promise<NormalizedFixture[]>;
   getMatchDetails(providerMatchId: string): Promise<ExternalMatchSnapshot | null>;
-  getScorecard(providerMatchId: string): Promise<ExternalScorecardResult | null>;
+  getScorecard(
+    providerMatchId: string,
+    options?: { cacheTtlSeconds?: number }
+  ): Promise<ExternalScorecardResult | null>;
   getTeams(query?: string): Promise<NormalizedTeam[]>;
   getPlayer(providerPlayerId: string): Promise<NormalizedPlayer | null>;
   getSeries(offset?: number): Promise<NormalizedSeries[]>;

@@ -17,7 +17,11 @@ import { matchEventBus } from '../matchEventBus.js';
 import { emitWicketNotification } from '../wicketNotificationService.js';
 import { CricketDataHealthMonitor } from './cricketData.health.js';
 import { buildInternalRealMatchId } from './cricketData.normalizer.js';
-import { CricketDataQuotaManager } from './cricketData.quotaManager.js';
+import {
+  COMPLETED_SCORECARD_CACHE_TTL_SECONDS,
+  CricketDataQuotaManager,
+  DEFAULT_CRICKETDATA_CACHE_TTL_SECONDS
+} from './cricketData.quotaManager.js';
 import type {
   CricketDataProvider,
   ExternalMatchSnapshot
@@ -47,6 +51,7 @@ export class CricketDataService {
   private readonly cricketData: CricketDataProvider;
   private lastSyncAt: Date | null = null;
   private syncRunning = false;
+  private readonly inFlightScorecards = new Map<string, Promise<NormalizedScorecard | null>>();
 
   constructor(options: CricketDataServiceOptions = {}) {
     const config = options.config ?? env.cricketData;
@@ -359,6 +364,19 @@ export class CricketDataService {
   }
 
   public async getScorecard(matchId: string): Promise<NormalizedScorecard | null> {
+    const inFlight = this.inFlightScorecards.get(matchId);
+    if (inFlight) {
+      return inFlight;
+    }
+
+    const task = this.fetchScorecardInternal(matchId).finally(() => {
+      this.inFlightScorecards.delete(matchId);
+    });
+    this.inFlightScorecards.set(matchId, task);
+    return task;
+  }
+
+  private async fetchScorecardInternal(matchId: string): Promise<NormalizedScorecard | null> {
     const existing = await MatchModel.findById(matchId);
     if (!existing) {
       return null;
@@ -378,10 +396,35 @@ export class CricketDataService {
       };
     }
 
-    // Use CricketData scorecard enrichment if configured, else SportScore match innings
+    const hasDetailedStoredCard = existing.innings.some(
+      (inn) => (inn.battingCard?.length ?? 0) > 0 || (inn.bowlingCard?.length ?? 0) > 0
+    );
+
+    // Completed match with persisted detailed scorecard -> serve straight from MongoDB (0 API hits!)
+    if (existing.status === 'COMPLETED' && hasDetailedStoredCard) {
+      const pub = toPublicMatch(existing);
+      return {
+        matchId: pub.id,
+        provider: existing.provider,
+        sourceType: pub.sourceType ?? 'REAL_API',
+        sourceStatus: pub.sourceStatus ?? 'ok',
+        innings: pub.innings,
+        lastSyncedAt: pub.lastSyncedAt ?? null,
+        dataUpdatedAt: pub.dataUpdatedAt ?? null,
+        attribution: pub.attribution ?? null
+      };
+    }
+
+    // Use CricketData scorecard enrichment if configured (10 hits/call -> aggressive caching!)
     if (existing.provider === 'cricketdata' && this.cricketData.isConfigured()) {
+      const cacheTtlSeconds =
+        existing.status === 'COMPLETED'
+          ? COMPLETED_SCORECARD_CACHE_TTL_SECONDS
+          : DEFAULT_CRICKETDATA_CACHE_TTL_SECONDS;
       try {
-        const sc = await this.cricketData.getScorecard(existing.providerMatchId);
+        const sc = await this.cricketData.getScorecard(existing.providerMatchId, {
+          cacheTtlSeconds
+        });
         if (sc) {
           existing.innings = sc.innings;
           existing.lastSyncedAt = new Date();

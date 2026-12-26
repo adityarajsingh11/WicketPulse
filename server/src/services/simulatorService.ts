@@ -87,9 +87,24 @@ export class MatchSimulatorManager {
   }
 
   public async start(matchId: string, intervalMs = 3000): Promise<SimulatorStatus> {
-    const existingMatch = await MatchModel.exists({ _id: matchId });
+    const existingMatch = await MatchModel.findById(matchId)
+      .select('provider sourceType')
+      .lean();
     if (!existingMatch) {
       throw new AppError(`Match "${matchId}" not found`, HTTP_STATUS.NOT_FOUND, 'MATCH_NOT_FOUND');
+    }
+
+    // Strict source isolation: never acquire a lease or start a loop for a real external API match
+    if (
+      existingMatch.provider !== null ||
+      existingMatch.sourceType === 'REAL_API' ||
+      existingMatch.sourceType === 'API_UNAVAILABLE'
+    ) {
+      throw new AppError(
+        `Match "${matchId}" is backed by an external real cricket data provider and cannot be simulated`,
+        HTTP_STATUS.CONFLICT,
+        'REAL_MATCH_SIMULATION_FORBIDDEN'
+      );
     }
 
     // Prevent duplicate loops for the same match in this process

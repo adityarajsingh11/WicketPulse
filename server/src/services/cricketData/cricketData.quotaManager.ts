@@ -4,8 +4,10 @@ import type { ProviderQuotaReport } from './cricketData.types.js';
 
 export const SPORTSCORE_DAILY_ESTIMATED_LIMIT = 10_000;
 export const CRICKETDATA_DAILY_HARD_LIMIT = 100;
+export const CRICKETDATA_SCORECARD_COST = 10;
 export const DEFAULT_SPORTSCORE_CACHE_TTL_SECONDS = 60;
 export const DEFAULT_CRICKETDATA_CACHE_TTL_SECONDS = 300;
+export const COMPLETED_SCORECARD_CACHE_TTL_SECONDS = 86_400;
 
 interface QuotaCounter {
   dayKey: string;
@@ -62,14 +64,18 @@ export class CricketDataQuotaManager {
     return counter;
   }
 
-  public canConsume(provider: CricketDataProviderName, now = new Date()): boolean {
+  public canConsume(provider: CricketDataProviderName, cost = 1, now = new Date()): boolean {
+    const safeCost = Math.max(1, Math.floor(cost));
     const report = this.getQuotaReport(provider, now);
-    return !report.exhausted;
+    if (report.remainingToday === null) {
+      return !report.exhausted;
+    }
+    return report.remainingToday >= safeCost;
   }
 
-  public recordRequest(provider: CricketDataProviderName, now = new Date()): void {
+  public recordRequest(provider: CricketDataProviderName, cost = 1, now = new Date()): void {
     const counter = this.ensureCurrentDay(provider, now);
-    counter.localUsed += 1;
+    counter.localUsed += Math.max(1, Math.floor(cost));
   }
 
   public syncProviderReportedQuota(

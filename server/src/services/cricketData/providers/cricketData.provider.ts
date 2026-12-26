@@ -18,6 +18,7 @@ import {
 } from '../cricketData.normalizer.js';
 import {
   type CricketDataQuotaManager,
+  CRICKETDATA_SCORECARD_COST,
   DEFAULT_CRICKETDATA_CACHE_TTL_SECONDS
 } from '../cricketData.quotaManager.js';
 import {
@@ -81,7 +82,8 @@ export class CricketDataOrgProvider implements CricketDataProvider {
     endpoint: string,
     params: Record<string, string | number>,
     cacheKey: string,
-    ttlSeconds: number
+    ttlSeconds: number,
+    hitCost = 1
   ): Promise<unknown> {
     if (!this.isConfigured()) {
       throw new CricketProviderError(this.name, {
@@ -104,10 +106,10 @@ export class CricketDataOrgProvider implements CricketDataProvider {
       });
     }
 
-    if (!this.quotaManager.canConsume(this.name)) {
+    if (!this.quotaManager.canConsume(this.name, hitCost)) {
       throw new CricketProviderError(this.name, {
         code: 'QUOTA_EXHAUSTED',
-        message: 'CricketData daily free-tier budget (100 hits) exhausted',
+        message: `CricketData daily free-tier budget insufficient (requires ${hitCost} hits)`,
         retryable: false
       });
     }
@@ -118,7 +120,7 @@ export class CricketDataOrgProvider implements CricketDataProvider {
       urlObj.searchParams.set(k, String(v));
     }
 
-    this.quotaManager.recordRequest(this.name);
+    this.quotaManager.recordRequest(this.name, hitCost);
 
     try {
       const result = await fetchProviderJson({
@@ -265,12 +267,17 @@ export class CricketDataOrgProvider implements CricketDataProvider {
     return normalizeCricketDataMatch(parsed.data);
   }
 
-  public async getScorecard(providerMatchId: string): Promise<ExternalScorecardResult | null> {
+  public async getScorecard(
+    providerMatchId: string,
+    options?: { cacheTtlSeconds?: number }
+  ): Promise<ExternalScorecardResult | null> {
+    const ttlSeconds = options?.cacheTtlSeconds ?? DEFAULT_CRICKETDATA_CACHE_TTL_SECONDS;
     const data = await this.requestEndpoint(
       'match_scorecard',
       { id: providerMatchId },
       `${REDIS_CRICKETDATA_CACHE_PREFIX}match_scorecard:${providerMatchId}`,
-      DEFAULT_CRICKETDATA_CACHE_TTL_SECONDS
+      ttlSeconds,
+      CRICKETDATA_SCORECARD_COST
     );
     const parsed = cricketDataScorecardSchema.safeParse(data);
     if (!parsed.success) {

@@ -353,7 +353,9 @@ export function MatchesPage() {
 
                       <span className="inline-flex items-center gap-1.5">
                         <Clock3 className="h-3.5 w-3.5 text-emerald-500" />
-                        {match.oversLimit} overs / innings
+                        {match.format === 'TEST' || match.oversLimit === null
+                          ? 'Unlimited overs'
+                          : `${match.oversLimit} overs / innings`}
                       </span>
 
                       {match.venue && (
