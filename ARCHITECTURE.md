@@ -143,55 +143,94 @@ flowchart TB
 WicketPulse is organised as a monorepo with separate frontend and backend applications.
 
 ```text
-WicketPulse/
-├── client/
-│   ├── public/
-│   │   ├── favicon.svg
-│   │   └── sw.js
-│   ├── src/
-│   │   ├── components/
-│   │   ├── context/
-│   │   ├── hooks/
-│   │   ├── layouts/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   ├── utils/
-│   │   ├── App.tsx
-│   │   └── main.tsx
-│   ├── index.html
-│   ├── index.css
-│   ├── tailwind.config.js
-│   └── vite.config.ts
-│
-├── server/
-│   ├── src/
-│   │   ├── config/
-│   │   ├── controllers/
-│   │   ├── middleware/
-│   │   ├── models/
-│   │   ├── routes/
-│   │   ├── scripts/
-│   │   ├── services/
-│   │   │   └── ai/
-│   │   ├── sockets/
-│   │   ├── types/
-│   │   ├── utils/
-│   │   ├── app.ts
-│   │   └── server.ts
-│   ├── tests/
-│   ├── .env.example
-│   ├── tsconfig.json
-│   └── tsconfig.test.json
-│
-├── shared/
-│   └── types/
-│       └── index.d.ts
-│
-├── docs/
-├── render.yaml
-├── package.json
-├── README.md
-└── ARCHITECTURE.md
+    WicketPulse/
+    ├── client/                              # React 18 + Vite 6 + TypeScript + Tailwind SPA
+    │   ├── public/
+    │   │   ├── favicon.svg
+    │   │   └── sw.js                        # Service Worker for background Web Push
+    │   ├── src/
+    │   │   ├── components/                  # Reusable panels, states, overlays, guards
+    │   │   │   ├── AskMatchPanel.tsx        # M6-B Ask the Match UI
+    │   │   │   ├── EmptyState.tsx
+    │   │   │   ├── ErrorState.tsx
+    │   │   │   ├── InningsSummaryPanel.tsx  # G2 3-highlight innings summary UI
+    │   │   │   ├── LoadingState.tsx
+    │   │   │   ├── MatchChatPanel.tsx       # Live moderated match chat UI
+    │   │   │   ├── MatchPredictionsPanel.tsx# Predictions & admin settlement UI
+    │   │   │   ├── NotificationSettingsBar.tsx # Sound mute + browser push controls
+    │   │   │   ├── ProtectedRoute.tsx       # Auth & role route guard
+    │   │   │   └── WicketAlertOverlay.tsx   # Full-screen animated WICKET! popup
+    │   │   ├── constants/appConfig.ts       # Branding, endpoint constants, roadmap
+    │   │   ├── context/
+    │   │   │   ├── AuthContext.tsx          # JWT token & user session state
+    │   │   │   ├── NotificationContext.tsx  # Sound, permission, SW push, dedupe
+    │   │   │   └── ThemeContext.tsx         # Dark / Light / System preference
+    │   │   ├── hooks/
+    │   │   │   ├── useApiHealth.ts          # /api/health polling hook
+    │   │   │   └── useMatchWebSocket.ts     # Reconnecting WS hook with seq resume
+    │   │   ├── layouts/MainLayout.tsx       # Sticky header, theme/alert bars, mobile drawer
+    │   │   ├── pages/                       # Route views (Home, Matches, MatchCentre,
+    │   │   │                                # Leaderboard, Profile, Login, Signup,
+    │   │   │                                # AdminMatches, SystemStatus, NotFound)
+    │   │   ├── services/                    # apiClient, auth, match, community,
+    │   │   │                                # ai, health, notification, wsClient
+    │   │   ├── utils/wicketSound.ts         # Local Web Audio API wicket chime
+    │   │   ├── App.tsx                      # Providers + React Router routes
+    │   │   ├── index.css                    # Theme CSS vars & light-mode contrast rules
+    │   │   └── main.tsx
+    │   ├── index.html                       # Includes pre-paint no-flash theme script
+    │   ├── tailwind.config.js               # darkMode: 'class', CSS var palette
+    │   ├── vercel.json                      # Vercel build + SPA rewrite config
+    │   └── vite.config.ts
+    ├── server/                              # Node.js + Express 4 + strict TS (NodeNext ESM)
+    │   ├── src/
+    │   │   ├── config/                      # database.ts, env.ts (Zod), redis.ts (channels)
+    │   │   ├── constants/httpStatus.ts
+    │   │   ├── controllers/                 # ai, auth, community, health, match, notification
+    │   │   ├── middleware/                  # auth, errorHandler, notFound, validate
+    │   │   ├── models/                      # BallEvent, ChatMessage, InningsSummaryDoc,
+    │   │   │                                # Match, Prediction, PredictionSettlement,
+    │   │   │                                # PushSubscription, User, UserAchievement
+    │   │   ├── routes/                      # index, auth, health, match, notification
+    │   │   ├── scripts/seedAdmin.ts         # Trusted CLI admin creator/updater
+    │   │   ├── services/
+    │   │   │   ├── ai/                      # aiRuntime, aiService, askMatchService,
+    │   │   │   │                            # commentaryWorker, fallbackCommentary,
+    │   │   │   │                            # inningsSummaryService, moderationService,
+    │   │   │   │                            # usageTracker
+    │   │   │   ├── achievementService.ts
+    │   │   │   ├── authService.ts
+    │   │   │   ├── ballGenerator.ts
+    │   │   │   ├── chatService.ts
+    │   │   │   ├── cricketEngine.ts         # Pure TypeScript cricket scoring rules
+    │   │   │   ├── demoFixture.ts           # 5-over IND vs AUS "demo" match seeder
+    │   │   │   ├── leaderboardService.ts
+    │   │   │   ├── liveMatchService.ts      # Optimistic lock step & ball persistence
+    │   │   │   ├── matchEventBus.ts         # Pub/Sub + local rooms + dedupe caches
+    │   │   │   ├── matchService.ts
+    │   │   │   ├── predictionConfig.ts
+    │   │   │   ├── predictionService.ts
+    │   │   │   ├── pushService.ts           # VAPID Web Push delivery & stale pruning
+    │   │   │   ├── redisPubSub.ts           # ioredis dual-client Pub/Sub + cache adapter
+    │   │   │   ├── simulatorService.ts      # Interval loop + MongoDB lease lock
+    │   │   │   └── wicketNotificationService.ts
+    │   │   ├── sockets/                     # wsProtocol.ts, wsServer.ts
+    │   │   ├── types/express.d.ts
+    │   │   ├── utils/                       # AppError, asyncHandler, validation (Zod)
+    │   │   ├── app.ts                       # Pure Express factory (`createApp(env)`)
+    │   │   └── server.ts                    # Startup, bootstrap & graceful shutdown
+    │   ├── tests/                           # 9 Vitest suites (55 tests)
+    │   ├── .env.example
+    │   ├── tsconfig.json
+    │   └── tsconfig.test.json
+    ├── shared/types/index.d.ts              # Pure TS declaration contracts (@shared/types)
+    ├── docs/                                # ARCHITECTURE, API_DESIGN, DATABASE_DESIGN,
+    │                                        # DEVELOPMENT_GUIDE
+    ├── render.yaml                          # Render backend deployment blueprint
+    ├── package.json                         # Root orchestration scripts
+    ├── README.md
+    └── ARCHITECTURE.md
+
 ```
 
 ### 📂 Folder Responsibilities
