@@ -88,6 +88,28 @@ function StatCard({
   );
 }
 
+function isDemoMatch(match: Match): boolean {
+  return match.id === 'demo';
+}
+
+function prioritizeDemoMatch(list: Match[]): Match[] {
+  const seen = new Set<string>();
+  const demoMatches: Match[] = [];
+  const otherMatches: Match[] = [];
+
+  for (const match of list) {
+    if (seen.has(match.id)) continue;
+    seen.add(match.id);
+    if (isDemoMatch(match)) {
+      demoMatches.push(match);
+    } else {
+      otherMatches.push(match);
+    }
+  }
+
+  return [...demoMatches, ...otherMatches];
+}
+
 export function MatchesPage() {
   const { isAdmin } = useAuth();
 
@@ -108,7 +130,7 @@ export function MatchesPage() {
 
     try {
       const list = await fetchMatches();
-      setMatches(list);
+      setMatches(prioritizeDemoMatch(list));
     } catch (err: unknown) {
       setErrorMessage(
         isNormalizedApiError(err)
@@ -272,7 +294,9 @@ export function MatchesPage() {
 
           <div className="grid gap-5 md:grid-cols-2">
             <AnimatePresence>
-              {matches.map((match, index) => (
+              {matches.map((match, index) => {
+                const isDemo = isDemoMatch(match);
+                return (
                 <motion.article
                   key={match.id}
                   layout
@@ -283,11 +307,27 @@ export function MatchesPage() {
                     delay: Math.min(index * 0.05, 0.35),
                   }}
                   whileHover={{ y: -4 }}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-colors hover:border-emerald-500/30 hover:shadow-lg hover:shadow-emerald-500/5 dark:border-slate-800 dark:bg-slate-900"
+                  className={
+                    isDemo
+                      ? 'group flex flex-col overflow-hidden rounded-2xl border border-emerald-300 bg-emerald-50/70 shadow-sm shadow-emerald-500/10 transition-colors hover:border-emerald-400 hover:shadow-lg hover:shadow-emerald-500/15 dark:border-emerald-500/45 dark:bg-emerald-950/25 dark:shadow-md dark:shadow-emerald-500/10 dark:hover:border-emerald-400/60'
+                      : 'group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-colors hover:border-emerald-500/30 hover:shadow-lg hover:shadow-emerald-500/5 dark:border-slate-800 dark:bg-slate-900'
+                  }
                 >
                   {/* CARD HEADER */}
-                  <div className="flex items-start justify-between gap-3 border-b border-slate-100 p-5 dark:border-slate-800">
+                  <div
+                    className={`flex items-start justify-between gap-3 border-b p-5 ${
+                      isDemo
+                        ? 'border-emerald-200/80 dark:border-emerald-500/20'
+                        : 'border-slate-100 dark:border-slate-800'
+                    }`}
+                  >
                     <div className="min-w-0">
+                      {isDemo && (
+                        <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                          <Zap className="h-3 w-3 shrink-0" />
+                          WICKETPULSE DEMO · LIVE SIMULATOR
+                        </div>
+                      )}
                       <h3 className="truncate font-display text-lg font-bold text-slate-900 dark:text-zinc-50">
                         {match.title}
                       </h3>
@@ -381,7 +421,13 @@ export function MatchesPage() {
                   </div>
 
                   {/* CARD FOOTER */}
-                  <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/30">
+                  <div
+                    className={`mt-auto flex items-center justify-between gap-3 border-t p-4 ${
+                      isDemo
+                        ? 'border-emerald-200/80 bg-emerald-100/40 dark:border-emerald-500/20 dark:bg-emerald-950/35'
+                        : 'border-slate-100 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/30'
+                    }`}
+                  >
                     {match.status === 'LIVE' ? (
                       <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
                         <Zap className="h-3.5 w-3.5" />
@@ -409,7 +455,8 @@ export function MatchesPage() {
                     </Link>
                   </div>
                 </motion.article>
-              ))}
+                );
+              })}
             </AnimatePresence>
           </div>
         </section>
