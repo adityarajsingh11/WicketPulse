@@ -8,7 +8,28 @@ WicketPulse is a strict TypeScript ESM monorepo combining a React + Vite SPA, an
 
 ---
 
-## 1. Implementation Status Summary
+## 🧭 Table of Contents
+
+- [📊 Implementation Status Summary](#-1-implementation-status-summary)
+- [🏗️ High-Level System Architecture](#️-2-high-level-system-architecture)
+- [📁 Actual Project Directory Structure](#-3-actual-project-directory-structure)
+- [💻 Frontend Architecture](#-4-frontend-architecture)
+- [⚙️ Backend Architecture](#️-5-backend-architecture)
+- [🗄️ Database Architecture & Relationships](#️-6-database-architecture--relationships)
+- [🔌 REST API Surface](#-7-rest-api-surface)
+- [🔄 WebSocket Protocol & Real-Time Event Flow](#-8-websocket-protocol--real-time-event-flow)
+- [🏏 Cricket Engine & Live Match Simulator](#-9-cricket-engine--live-match-simulator)
+- [🏆 Predictions, Leaderboards & Live Chat](#-10-predictions-leaderboards--live-chat)
+- [🤖 AI Orchestration, Fallback & Moderation](#-11-ai-orchestration-fallback--moderation)
+- [🔔 Wicket Notification System](#-12-wicket-notification-system)
+- [⚡ Redis Caching & Pub/Sub](#-13-redis-caching--pubsub)
+- [🔐 Authentication, Authorization & Security](#-14-authentication-authorization--security)
+- [🛡️ Error Handling & Failure Recovery](#-15-error-handling--failure-recovery)
+- [🚀 Deployment Architecture & Environment Configuration](#-16-deployment-architecture--environment-configuration)
+
+---
+
+## 📊 1. Implementation Status Summary
 
 | Subsystem | Status | Notes |
 |---|---|---|
@@ -25,7 +46,7 @@ WicketPulse is a strict TypeScript ESM monorepo combining a React + Vite SPA, an
 
 ---
 
-## 2. High-Level System Architecture
+## 🏗️ 2. High-Level System Architecture
 
 ```mermaid
 flowchart TB
@@ -80,7 +101,7 @@ flowchart TB
 
 ---
 
-## 3. Actual Project Directory Structure
+## 📁 3. Actual Project Directory Structure
 
 ```text
 WicketPulse/
@@ -174,13 +195,13 @@ WicketPulse/
 
 ---
 
-## 4. Frontend Architecture
+## 💻 4. Frontend Architecture
 
-### Provider Hierarchy (`client/src/App.tsx`)
+### 🧩 Provider Hierarchy (`client/src/App.tsx`)
 `ThemeProvider` → `NotificationProvider` → `AuthProvider` → `BrowserRouter` → `WicketAlertOverlay` + `Routes`.
 Placing theme and notification providers above `AuthProvider` and `BrowserRouter` ensures theme switches and wicket alerts never reset auth sessions or route state.
 
-### Routing
+### 🧭 Routing
 | Route | Page | Access |
 |---|---|---|
 | `/` | `HomePage` | Public |
@@ -193,19 +214,19 @@ Placing theme and notification providers above `AuthProvider` and `BrowserRouter
 | `/admin/matches` | `AdminMatchesPage` | `ProtectedRoute` (`requiredRole="admin"`) |
 | `*` | `NotFoundPage` | Public |
 
-### Theme System
+### 🎨 Theme System
 - Supports `dark`, `light`, and `system` modes persisted in `localStorage` (`wicketpulse_theme`), defaulting to `dark`.
 - A synchronous inline `<script>` in `client/index.html` applies `html.dark` and `style.colorScheme` before first paint to prevent FOUC (flash of unstyled/wrong theme).
 - `tailwind.config.js` enables `darkMode: 'class'` and maps `pitch-*` / `pulse-*` colors to RGB CSS custom properties in `client/src/index.css` (`:root` for light, `.dark` for dark), allowing opacity utilities (`bg-pitch-950/90`) to work seamlessly in both modes.
 - Light-mode contrast overrides under `html:not(.dark)` remap light zinc text tokens and bright status colors (`amber-300`, `sky-300`, `red-300`, `emerald-300`, `purple-300`) to WCAG-readable shades.
 
-### API & WebSocket Client Layers
+### 🔗 API & WebSocket Client Layers
 - `client/src/services/apiClient.ts` centralizes Axios with `VITE_API_URL`, attaches `Authorization: Bearer <token>`, and normalizes HTTP/network errors to `NormalizedApiError`.
 - `client/src/hooks/useMatchWebSocket.ts` connects to `/ws?matchId=<id>&since=<lastSeq>[&token=<jwt>]`, sends `ping` every `20s`, uses exponential backoff (`500ms` → `15s` + jitter) on disconnect, stops retrying on fatal error codes (`MATCH_NOT_FOUND`, `INVALID_PARAMS`, `INVALID_TOKEN`, `TOKEN_EXPIRED`), and cleans up cleanly on unmount or match change.
 
 ---
 
-## 5. Backend Architecture
+## ⚙️ 5. Backend Architecture
 
 - **Pure App Factory (`server/src/app.ts`):** Exports `createApp(runtimeEnv)` so Supertest integration tests mount isolated app instances without binding fixed ports. Enables `trust proxy` (`1`) in production, disables `x-powered-by`, and attaches Helmet, strict `CLIENT_URL` CORS, JSON/urlencoded body limits, Morgan logging (muted in `NODE_ENV=test`), `/api` router, `notFoundHandler`, and centralized `createErrorHandler`.
 - **Lifecycle Owner (`server/src/server.ts`):** Initializes MongoDB (`connectDatabase`), optional `RedisPubSubService`, `WicketPulseWsServer`, and `simulatorManager.bootstrapDemoSimulator` (when `DEMO_SIM_AUTOSTART=true` and MongoDB is connected). Handles `SIGINT` / `SIGTERM` gracefully with a `5s` forced-exit safety timer, stopping `commentaryWorker`, simulators, WebSocket server, Redis clients, and MongoDB.
@@ -214,7 +235,7 @@ Placing theme and notification providers above `AuthProvider` and `BrowserRouter
 
 ---
 
-## 6. Database Architecture & Relationships
+## 🗄️ 6. Database Architecture & Relationships
 
 MongoDB Atlas (via Mongoose 8) is the **permanent source of truth** for all domain data.
 
@@ -247,7 +268,7 @@ erDiagram
 
 ---
 
-## 7. REST API Surface
+## 🔌 7. REST API Surface
 
 All API endpoints are mounted directly under `/api` (no `/api/v1` prefix).
 
@@ -281,7 +302,7 @@ All API endpoints are mounted directly under `/api` (no `/api/v1` prefix).
 
 ---
 
-## 8. WebSocket Protocol & Real-Time Event Flow
+## 🔄 8. WebSocket Protocol & Real-Time Event Flow
 
 Endpoint: `/ws?matchId=<matchId>&since=<sequence>[&token=<jwt>]` (attached to the Express HTTP server).
 
@@ -289,7 +310,7 @@ Endpoint: `/ws?matchId=<matchId>&since=<sequence>[&token=<jwt>]` (attached to th
 - **Server → Client Messages:** `connected`, `ball`, `commentary`, `innings_summary`, `wicket`, `replay_complete`, `chat`, `prediction_settled`, `error`, `pong`.
 - **Client → Server Messages:** `ping`.
 
-### Race-Free Replay-to-Live Handshake
+### 🤝 Race-Free Replay-to-Live Handshake
 
 ```mermaid
 sequenceDiagram
@@ -314,7 +335,7 @@ sequenceDiagram
 
 ---
 
-## 9. Cricket Engine & Live Match Simulator
+## 🏏 9. Cricket Engine & Live Match Simulator
 
 - **Pure Scoring Engine (`server/src/services/cricketEngine.ts`):** Handles runs (`0, 1, 2, 3, 4, 6`), legal and illegal deliveries (`WIDE`, `NO_BALL`, `BYE`, `LEG_BYE`), wickets (`BOWLED`, `CAUGHT`, `LBW`, `RUN_OUT`, `STUMPED`, `HIT_WICKET`), strike rotation, over completion (1-based overs), innings transitions, target/RRR calculations, and match results.
 - **Atomic Persistence (`server/src/services/liveMatchService.ts`):**
@@ -330,7 +351,7 @@ sequenceDiagram
 
 ---
 
-## 10. Predictions, Leaderboards & Live Chat
+## 🏆 10. Predictions, Leaderboards & Live Chat
 
 - **Predictions (`predictionService.ts`, `predictionConfig.ts`):**
   - Types: `MATCH_WINNER` (25 pts), `TOSS_WINNER` (10 pts), `FIRST_INNINGS_SCORE` (30 exact / 20 within ±5 / 10 within ±15).
@@ -345,7 +366,7 @@ sequenceDiagram
 
 ---
 
-## 11. AI Orchestration, Fallback & Moderation
+## 🤖 11. AI Orchestration, Fallback & Moderation
 
 ```mermaid
 flowchart LR
@@ -374,7 +395,7 @@ flowchart LR
 
 ---
 
-## 12. Wicket Notification System
+## 🔔 12. Wicket Notification System
 
 ```mermaid
 flowchart LR
@@ -395,7 +416,7 @@ flowchart LR
 
 ---
 
-## 13. Redis Caching & Pub/Sub
+## ⚡ 13. Redis Caching & Pub/Sub
 
 Redis (`ioredis` via `server/src/services/redisPubSub.ts`) is **strictly optional**:
 - **Pub/Sub Channels:**
@@ -410,7 +431,7 @@ Redis (`ioredis` via `server/src/services/redisPubSub.ts`) is **strictly optiona
 
 ---
 
-## 14. Authentication, Authorization & Security
+## 🔐 14. Authentication, Authorization & Security
 
 - **Authentication:** `bcryptjs` password hashing (`select: false` on `passwordHash`) + signed JWT tokens (`JWT_SECRET`, `JWT_EXPIRES_IN`). Public signup always assigns role `fan`.
 - **Admin Provisioning:** `server/src/scripts/seedAdmin.ts` is the only trusted mechanism to create/update `admin` accounts.
@@ -420,7 +441,7 @@ Redis (`ioredis` via `server/src/services/redisPubSub.ts`) is **strictly optiona
 
 ---
 
-## 15. Error Handling & Failure Recovery
+## 🛡️ 15. Error Handling & Failure Recovery
 
 - **Centralized Express Error Handler:** Operational errors use `AppError` with explicit HTTP status and code; unexpected errors hide stack traces and internal details in production.
 - **Concurrency Recovery:** Optimistic locking (`version`) retries up to 3 times on `liveMatchService.stepMatchSimulation`; unique `{ matchId, seq }` prevents duplicate balls; MongoDB lease lock prevents duplicate demo simulators.
@@ -432,7 +453,7 @@ Redis (`ioredis` via `server/src/services/redisPubSub.ts`) is **strictly optiona
 
 ---
 
-## 16. Deployment Architecture & Environment Configuration
+## 🚀 16. Deployment Architecture & Environment Configuration
 
 | Component | Target | Config File | Build / Start Command |
 |---|---|---|---|
