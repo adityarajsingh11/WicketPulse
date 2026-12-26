@@ -7,7 +7,8 @@ import type {
   WicketAlertEvent,
   WsCommentaryMessage,
   WsConnectionStatus,
-  WsPredictionSettledMessage
+  WsPredictionSettledMessage,
+  WsProviderHealthMessage
 } from '@shared/types';
 import { buildMatchWsUrl, parseWsServerMessage } from '../services/wsClient';
 
@@ -24,6 +25,8 @@ export interface UseMatchWebSocketOptions {
   onWicket?: (wicket: WicketAlertEvent) => void;
   onCommentary?: (commentary: WsCommentaryMessage) => void;
   onInningsSummary?: (summary: InningsAiSummary) => void;
+  onMatchUpdate?: (match: Match) => void;
+  onProviderHealth?: (health: WsProviderHealthMessage) => void;
   onChatMessage?: (message: ChatMessage) => void;
   onPredictionSettled?: (event: WsPredictionSettledMessage) => void;
   onReplayComplete?: (replayedCount: number, latestSeq: number) => void;
@@ -52,6 +55,8 @@ export function useMatchWebSocket({
   onWicket,
   onCommentary,
   onInningsSummary,
+  onMatchUpdate,
+  onProviderHealth,
   onChatMessage,
   onPredictionSettled,
   onReplayComplete,
@@ -69,6 +74,8 @@ export function useMatchWebSocket({
     onWicket,
     onCommentary,
     onInningsSummary,
+    onMatchUpdate,
+    onProviderHealth,
     onChatMessage,
     onPredictionSettled,
     onReplayComplete,
@@ -81,6 +88,8 @@ export function useMatchWebSocket({
     onWicket,
     onCommentary,
     onInningsSummary,
+    onMatchUpdate,
+    onProviderHealth,
     onChatMessage,
     onPredictionSettled,
     onReplayComplete,
@@ -188,6 +197,16 @@ export function useMatchWebSocket({
 
         if (msg.type === 'innings_summary') {
           callbacksRef.current.onInningsSummary?.(msg.summary);
+          return;
+        }
+
+        if (msg.type === 'match_update') {
+          callbacksRef.current.onMatchUpdate?.(msg.match);
+          return;
+        }
+
+        if (msg.type === 'provider_health') {
+          callbacksRef.current.onProviderHealth?.(msg);
           return;
         }
 

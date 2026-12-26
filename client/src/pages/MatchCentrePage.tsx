@@ -571,6 +571,9 @@ export function MatchCentrePage() {
     onWicket: triggerWicketAlert,
     onCommentary: handleWsCommentary,
     onInningsSummary: handleWsSummary,
+    onMatchUpdate: (updated) => {
+      setMatch(updated);
+    },
     onChatMessage: (chatMsg) => {
       setLiveChatMessages((prev) => [...prev.slice(-99), chatMsg]);
     },
@@ -797,7 +800,23 @@ export function MatchCentrePage() {
 
                 <span className="font-mono text-[10px] text-zinc-400">
                   CYCLE #{match.cycle} · SEQ #{match.seq}
+                  {' · '}
+                  {match.sourceType === 'REAL_API'
+                    ? 'LIVE API'
+                    : match.sourceType === 'API_UNAVAILABLE'
+                      ? 'API UNAVAILABLE'
+                      : 'SIMULATOR'}
                 </span>
+                {match.attribution && (
+                  <a
+                    href={match.attribution.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono text-[10px] text-zinc-400 underline hover:text-emerald-400"
+                  >
+                    {match.attribution.label}
+                  </a>
+                )}
               </div>
 
               <h1 className="font-display text-xl font-bold text-zinc-900 dark:text-white sm:text-2xl">
@@ -1227,8 +1246,16 @@ export function MatchCentrePage() {
 
               {recentBalls.length === 0 ? (
                 <EmptyState
-                  title="No deliveries bowled yet"
-                  description="Once the simulator ticks or an admin steps a delivery, live ball-by-ball updates appear here."
+                  title={
+                    match.provider && !match.ballByBallAvailable
+                      ? 'Ball-by-ball data unavailable for this match.'
+                      : 'No deliveries bowled yet'
+                  }
+                  description={
+                    match.provider && !match.ballByBallAvailable
+                      ? 'This external match feed currently provides score updates only. Simulated deliveries are never fabricated for real matches.'
+                      : 'Once the simulator ticks or an admin steps a delivery, live ball-by-ball updates appear here.'
+                  }
                 />
               ) : (
                 recentBalls.map((ball) => {

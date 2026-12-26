@@ -2,12 +2,17 @@ import mongoose, { type HydratedDocument, type Model, Schema, Types } from 'mong
 import type {
   BatterScorecardEntry,
   BowlerScorecardEntry,
+  CricketCoverageInfo,
+  CricketDataProviderName,
   ExtrasBreakdown,
   FallOfWicket,
   InningsSummary,
   Match,
   MatchFormat,
+  MatchSourceStatus,
+  MatchSourceType,
   MatchStatus,
+  ProviderAttribution,
   Team,
   TeamPlayer,
   TossInfo
@@ -31,6 +36,15 @@ export interface IMatch {
   startTime: Date | null;
   predictionDeadline: Date | null;
   isDemo: boolean;
+  sourceType: MatchSourceType;
+  provider: CricketDataProviderName | null;
+  providerMatchId: string | null;
+  lastSyncedAt: Date | null;
+  dataUpdatedAt: Date | null;
+  sourceStatus: MatchSourceStatus;
+  seriesName: string | null;
+  coverage?: CricketCoverageInfo;
+  attribution: ProviderAttribution | null;
   cycle: number;
   teams: Team[];
   toss: TossInfo | null;
@@ -218,6 +232,66 @@ const matchSchema = new Schema<IMatch>(
       required: true,
       default: false
     },
+    sourceType: {
+      type: String,
+      enum: ['REAL_API', 'SIMULATOR', 'API_UNAVAILABLE'] satisfies MatchSourceType[],
+      default: 'SIMULATOR',
+      required: true
+    },
+    provider: {
+      type: String,
+      enum: ['sportscore', 'cricketdata', null],
+      default: null
+    },
+    providerMatchId: {
+      type: String,
+      trim: true,
+      default: null
+    },
+    lastSyncedAt: {
+      type: Date,
+      default: null
+    },
+    dataUpdatedAt: {
+      type: Date,
+      default: null
+    },
+    sourceStatus: {
+      type: String,
+      enum: ['ok', 'stale', 'unavailable'] satisfies MatchSourceStatus[],
+      default: 'ok',
+      required: true
+    },
+    seriesName: {
+      type: String,
+      trim: true,
+      default: null
+    },
+    coverage: {
+      type: new Schema<CricketCoverageInfo>(
+        {
+          liveScores: { type: Boolean, default: false },
+          fixtures: { type: Boolean, default: false },
+          scorecard: { type: Boolean, default: false },
+          ballByBall: { type: Boolean, default: false },
+          teams: { type: Boolean, default: false },
+          players: { type: Boolean, default: false },
+          series: { type: Boolean, default: false }
+        },
+        { _id: false }
+      ),
+      default: undefined
+    },
+    attribution: {
+      type: new Schema<ProviderAttribution>(
+        {
+          label: { type: String, required: true, trim: true },
+          url: { type: String, required: true, trim: true }
+        },
+        { _id: false }
+      ),
+      default: null
+    },
     cycle: {
       type: Number,
       required: true,
@@ -293,6 +367,16 @@ const matchSchema = new Schema<IMatch>(
 
 matchSchema.index({ status: 1 });
 matchSchema.index({ status: 1, startTime: -1 });
+matchSchema.index(
+  { provider: 1, providerMatchId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      provider: { $type: 'string' },
+      providerMatchId: { $type: 'string' }
+    }
+  }
+);
 
 export const MatchModel: Model<IMatch> =
   (mongoose.models.Match as Model<IMatch> | undefined) ??
@@ -318,6 +402,33 @@ export function toPublicMatch(doc: MatchDocument): Match {
       ? new Date(plain.predictionDeadline).toISOString()
       : null,
     isDemo: plain.isDemo ?? plain._id === 'demo',
+    sourceType:
+      plain.sourceType ?? (plain.provider ? 'REAL_API' : 'SIMULATOR'),
+    provider: plain.provider ?? null,
+    providerMatchId: plain.providerMatchId ?? null,
+    lastSyncedAt: plain.lastSyncedAt ? new Date(plain.lastSyncedAt).toISOString() : null,
+    dataUpdatedAt: plain.dataUpdatedAt ? new Date(plain.dataUpdatedAt).toISOString() : null,
+    sourceStatus: plain.sourceStatus ?? 'ok',
+    seriesName: plain.seriesName ?? null,
+    ...(plain.coverage
+      ? {
+          coverage: {
+            liveScores: Boolean(plain.coverage.liveScores),
+            fixtures: Boolean(plain.coverage.fixtures),
+            scorecard: Boolean(plain.coverage.scorecard),
+            ballByBall: Boolean(plain.coverage.ballByBall),
+            teams: Boolean(plain.coverage.teams),
+            players: Boolean(plain.coverage.players),
+            series: Boolean(plain.coverage.series)
+          },
+          ballByBallAvailable: Boolean(plain.coverage.ballByBall)
+        }
+      : {
+          ballByBallAvailable: !plain.provider
+        }),
+    attribution: plain.attribution
+      ? { label: plain.attribution.label, url: plain.attribution.url }
+      : null,
     cycle: plain.cycle,
     teams: [
       {

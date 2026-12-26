@@ -294,6 +294,12 @@ export function MatchesPage() {
 
                       <p className="mt-1 font-mono text-[11px] text-slate-400 dark:text-zinc-500">
                         MATCH ID: {match.id}
+                        {' · '}
+                        {match.sourceType === 'REAL_API'
+                          ? 'LIVE API'
+                          : match.sourceType === 'API_UNAVAILABLE'
+                            ? 'API UNAVAILABLE'
+                            : 'SIMULATOR'}
                       </p>
                     </div>
 
@@ -409,9 +415,19 @@ export function MatchesPage() {
 
       {/* FOOTNOTE */}
       {!loading && !errorMessage && matches.length > 0 && (
-        <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-zinc-500">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 dark:text-zinc-500">
           <Activity className="h-4 w-4 text-emerald-500" />
-          Match information is provided by the WicketPulse match service.
+          <span>Match information is provided by the WicketPulse match service.</span>
+          {matches.some((m) => m.attribution?.url) && (
+            <a
+              href="https://sportscore.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:text-emerald-500"
+            >
+              Powered by SportScore
+            </a>
+          )}
         </div>
       )}
     </div>

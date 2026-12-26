@@ -417,6 +417,12 @@ WicketPulse is prepared for cloud deployment.
 
 ---
 
+## 🌐 Real Cricket Data Integration
+
+WicketPulse integrates **SportScore** (primary, anonymous free tier with optional `SPORTSCORE_API_KEY`) and **CricketData / CricAPI v1** (secondary, `CRICKETDATA_API_KEY` with 100 hits/day hard budget) under `/api/cricket/*`. See [docs/CRICKET_API_INTEGRATION.md](docs/CRICKET_API_INTEGRATION.md) for provider limits, endpoints, source isolation, and fallback behavior.
+
+---
+
 ## 📄 License
 
 This project is licensed under the **MIT License**.

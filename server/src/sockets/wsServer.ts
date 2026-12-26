@@ -15,7 +15,9 @@ import {
   type MatchEventBus,
   type MatchInningsSummaryListener,
   type MatchSettledListener,
-  type MatchWicketListener
+  type MatchUpdateListener,
+  type MatchWicketListener,
+  type ProviderHealthListener
 } from '../services/matchEventBus.js';
 import {
   createWsError,
@@ -44,6 +46,8 @@ interface ConnectionRecord {
   wicketListener: MatchWicketListener;
   summaryListener: MatchInningsSummaryListener;
   settledListener: MatchSettledListener;
+  matchUpdateListener: MatchUpdateListener;
+  providerHealthListener: ProviderHealthListener;
   cleanupDone: boolean;
 }
 
@@ -366,6 +370,16 @@ export class WicketPulseWsServer {
       this.sendJson(socket, settledEvent);
     };
 
+    const matchUpdateListener: MatchUpdateListener = (updateEvent) => {
+      if (connState.phase === 'CLOSED' || socket.readyState !== WebSocket.OPEN) return;
+      this.sendJson(socket, updateEvent);
+    };
+
+    const providerHealthListener: ProviderHealthListener = (healthEvent) => {
+      if (connState.phase === 'CLOSED' || socket.readyState !== WebSocket.OPEN) return;
+      this.sendJson(socket, healthEvent);
+    };
+
     const record: ConnectionRecord = {
       socket,
       matchId,
@@ -375,6 +389,8 @@ export class WicketPulseWsServer {
       wicketListener,
       summaryListener,
       settledListener,
+      matchUpdateListener,
+      providerHealthListener,
       cleanupDone: false
     };
 
@@ -412,6 +428,8 @@ export class WicketPulseWsServer {
     ]);
     this.eventBus.subscribeInningsSummary(matchId, summaryListener);
     this.eventBus.subscribeSettled(matchId, settledListener);
+    this.eventBus.subscribeMatchUpdate(matchId, matchUpdateListener);
+    this.eventBus.subscribeProviderHealth(providerHealthListener);
 
     if (socket.readyState !== WebSocket.OPEN) {
       connState.phase = 'CLOSED';
@@ -527,6 +545,8 @@ export class WicketPulseWsServer {
 
     this.eventBus.unsubscribeInningsSummary(record.matchId, record.summaryListener);
     this.eventBus.unsubscribeSettled(record.matchId, record.settledListener);
+    this.eventBus.unsubscribeMatchUpdate(record.matchId, record.matchUpdateListener);
+    this.eventBus.unsubscribeProviderHealth(record.providerHealthListener);
     await Promise.all([
       this.eventBus.unsubscribe(record.matchId, record.listener),
       this.eventBus.unsubscribeChat(record.matchId, record.chatListener),

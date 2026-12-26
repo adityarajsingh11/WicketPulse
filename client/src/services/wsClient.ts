@@ -36,6 +36,8 @@ export function parseWsServerMessage(rawData: string): WsServerMessage | null {
     msg.type === 'wicket' ||
     msg.type === 'commentary' ||
     msg.type === 'innings_summary' ||
+    msg.type === 'match_update' ||
+    msg.type === 'provider_health' ||
     msg.type === 'replay_complete' ||
     msg.type === 'chat' ||
     msg.type === 'prediction_settled' ||

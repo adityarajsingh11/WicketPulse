@@ -132,6 +132,19 @@ export async function stepMatchSimulation(
       throw new AppError(`Match "${matchId}" not found`, HTTP_STATUS.NOT_FOUND, 'MATCH_NOT_FOUND');
     }
 
+    // Strict source isolation: real external API matches MUST NEVER receive fabricated simulator deliveries
+    if (
+      doc.provider !== null ||
+      doc.sourceType === 'REAL_API' ||
+      doc.sourceType === 'API_UNAVAILABLE'
+    ) {
+      throw new AppError(
+        `Match "${matchId}" is backed by an external real cricket data provider and cannot be simulated`,
+        HTTP_STATUS.CONFLICT,
+        'REAL_MATCH_SIMULATION_FORBIDDEN'
+      );
+    }
+
     let state = toEngineState(doc);
 
     if (state.status === 'COMPLETED') {

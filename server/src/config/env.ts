@@ -34,6 +34,14 @@ const envSchema = z.object({
   VAPID_PUBLIC_KEY: z.string().trim().optional().default(''),
   VAPID_PRIVATE_KEY: z.string().trim().optional().default(''),
   VAPID_SUBJECT: z.string().trim().min(1).default('mailto:alerts@wicketpulse.local'),
+  SPORTSCORE_API_KEY: z.string().trim().optional().default(''),
+  SPORTSCORE_BASE_URL: z.string().trim().url().default('https://sportscore.com'),
+  CRICKETDATA_API_KEY: z.string().trim().optional().default(''),
+  CRICKETDATA_BASE_URL: z.string().trim().url().default('https://api.cricapi.com/v1'),
+  CRICKET_SYNC_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .default('true'),
   JSON_BODY_LIMIT: z.string().trim().min(1).default('1mb'),
   SIM_INTERVAL_MS: z.coerce.number().int().min(500).max(3000).default(3000),
   DEMO_SIM_AUTOSTART: z
@@ -49,6 +57,16 @@ export interface IntegrationConfig {
   readonly geminiConfigured: boolean;
   readonly groqConfigured: boolean;
   readonly redisConfigured: boolean;
+  readonly sportScoreConfigured: boolean;
+  readonly cricketDataConfigured: boolean;
+}
+
+export interface CricketDataConfig {
+  readonly sportScoreApiKey: string;
+  readonly sportScoreBaseUrl: string;
+  readonly cricketDataApiKey: string;
+  readonly cricketDataBaseUrl: string;
+  readonly syncEnabled: boolean;
 }
 
 export interface AiConfig {
@@ -89,6 +107,7 @@ export interface AppEnv {
   readonly demoSimAutostart: boolean;
   readonly ai: AiConfig;
   readonly push: PushConfig;
+  readonly cricketData: CricketDataConfig;
   readonly integrations: IntegrationConfig;
 }
 
@@ -167,11 +186,20 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
       subject: data.VAPID_SUBJECT,
       configured: Boolean(data.VAPID_PUBLIC_KEY && data.VAPID_PRIVATE_KEY)
     }),
+    cricketData: Object.freeze({
+      sportScoreApiKey: data.SPORTSCORE_API_KEY,
+      sportScoreBaseUrl: data.SPORTSCORE_BASE_URL.replace(/\/+$/, ''),
+      cricketDataApiKey: data.CRICKETDATA_API_KEY,
+      cricketDataBaseUrl: data.CRICKETDATA_BASE_URL.replace(/\/+$/, ''),
+      syncEnabled: data.CRICKET_SYNC_ENABLED === 'true' && data.NODE_ENV !== 'test'
+    }),
     integrations: Object.freeze({
       jwtConfigured: isJwtConfigured,
       geminiConfigured: Boolean(data.GEMINI_API_KEY),
       groqConfigured: Boolean(data.GROQ_API_KEY),
-      redisConfigured: Boolean(data.REDIS_URL)
+      redisConfigured: Boolean(data.REDIS_URL),
+      sportScoreConfigured: true, // SportScore supports anonymous free tier
+      cricketDataConfigured: Boolean(data.CRICKETDATA_API_KEY)
     })
   });
 }

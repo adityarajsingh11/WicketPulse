@@ -35,6 +35,127 @@ export type MatchFormat = 'T5' | 'T20' | 'ODI' | 'CUSTOM';
 
 export type MatchStatus = 'UPCOMING' | 'LIVE' | 'INNINGS_BREAK' | 'COMPLETED';
 
+export type CricketDataProviderName = 'sportscore' | 'cricketdata';
+
+export type MatchSourceType = 'REAL_API' | 'SIMULATOR' | 'API_UNAVAILABLE';
+
+export type MatchSourceStatus = 'ok' | 'stale' | 'unavailable';
+
+export interface CricketCoverageInfo {
+  liveScores: boolean;
+  fixtures: boolean;
+  scorecard: boolean;
+  ballByBall: boolean;
+  teams: boolean;
+  players: boolean;
+  series: boolean;
+}
+
+export interface ProviderAttribution {
+  label: string;
+  url: string;
+}
+
+export interface ExternalMatchSourceMeta {
+  provider: CricketDataProviderName;
+  providerMatchId: string;
+  internalMatchId: string;
+  sourceType: MatchSourceType;
+  lastSyncedAt: string | null;
+  dataUpdatedAt: string | null;
+  sourceStatus: MatchSourceStatus;
+  coverage: CricketCoverageInfo;
+  attribution: ProviderAttribution | null;
+}
+
+export interface NormalizedFixture {
+  id: string;
+  provider: CricketDataProviderName;
+  providerMatchId: string;
+  title: string;
+  status: MatchStatus;
+  format: MatchFormat;
+  venue: string;
+  startTime: string | null;
+  seriesName: string | null;
+  teams: [Team, Team];
+  sourceType: MatchSourceType;
+  dataUpdatedAt: string | null;
+  attribution: ProviderAttribution | null;
+}
+
+export interface NormalizedTeam {
+  id: string;
+  provider: CricketDataProviderName;
+  providerTeamId: string;
+  name: string;
+  code: string;
+  country?: string | null;
+  logoUrl?: string | null;
+}
+
+export interface NormalizedPlayer {
+  id: string;
+  provider: CricketDataProviderName;
+  providerPlayerId: string;
+  name: string;
+  country?: string | null;
+  role?: string | null;
+  battingStyle?: string | null;
+  bowlingStyle?: string | null;
+  dateOfBirth?: string | null;
+}
+
+export interface NormalizedSeries {
+  id: string;
+  provider: CricketDataProviderName;
+  providerSeriesId: string;
+  name: string;
+  startDate?: string | null;
+  endDate?: string | null;
+  matchCount?: number | null;
+}
+
+export interface NormalizedScorecard {
+  matchId: string;
+  provider: CricketDataProviderName | 'simulator';
+  sourceType: MatchSourceType;
+  sourceStatus: MatchSourceStatus;
+  innings: InningsSummary[];
+  lastSyncedAt: string | null;
+  dataUpdatedAt: string | null;
+  attribution: ProviderAttribution | null;
+}
+
+export interface ProviderHealthSnapshot {
+  provider: CricketDataProviderName;
+  configured: boolean;
+  anonymousAccessSupported: boolean;
+  status: 'available' | 'degraded' | 'unavailable';
+  sourceState: MatchSourceType;
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
+  lastError: string | null;
+  consecutiveFailures: number;
+  lastLatencyMs: number | null;
+  quota: {
+    dailyLimit: number | null;
+    usedToday: number;
+    remainingToday: number | null;
+    isExact: boolean;
+    source: 'provider_reported' | 'local_counter' | 'estimated';
+    exhausted: boolean;
+  };
+}
+
+export interface CricketDataHealthResponse {
+  overallSourceState: MatchSourceType;
+  providers: Record<CricketDataProviderName, ProviderHealthSnapshot>;
+  lastSyncAt: string | null;
+  syncRunning: boolean;
+  checkedAt: string;
+}
+
 export interface TeamPlayer {
   id: string;
   name: string;
@@ -131,6 +252,16 @@ export interface Match {
   startTime?: string | null;
   predictionDeadline?: string | null;
   isDemo?: boolean;
+  sourceType?: MatchSourceType;
+  provider?: CricketDataProviderName | null;
+  providerMatchId?: string | null;
+  lastSyncedAt?: string | null;
+  dataUpdatedAt?: string | null;
+  sourceStatus?: MatchSourceStatus;
+  seriesName?: string | null;
+  coverage?: CricketCoverageInfo;
+  ballByBallAvailable?: boolean;
+  attribution?: ProviderAttribution | null;
   cycle: number;
   teams: [Team, Team];
   toss?: TossInfo | null;
@@ -623,12 +754,30 @@ export interface WsInningsSummaryMessage {
   ts: string;
 }
 
+export interface WsMatchUpdateMessage {
+  type: 'match_update';
+  matchId: string;
+  match: Match;
+  sourceType: MatchSourceType;
+  provider: CricketDataProviderName | null;
+  ts: string;
+}
+
+export interface WsProviderHealthMessage {
+  type: 'provider_health';
+  overallSourceState: MatchSourceType;
+  providers: Record<CricketDataProviderName, ProviderHealthSnapshot>;
+  ts: string;
+}
+
 export type WsServerMessage =
   | WsConnectedMessage
   | BallEvent
   | WicketAlertEvent
   | WsCommentaryMessage
   | WsInningsSummaryMessage
+  | WsMatchUpdateMessage
+  | WsProviderHealthMessage
   | WsReplayCompleteMessage
   | WsChatMessage
   | WsPredictionSettledMessage

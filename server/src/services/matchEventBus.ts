@@ -5,6 +5,7 @@ import type {
   ChatEventEnvelope,
   ChatMessage,
   CommentaryEventEnvelope,
+  CricketDataHealthResponse,
   InningsAiSummary,
   Match,
   MatchEventEnvelope,
@@ -14,7 +15,9 @@ import type {
   WicketEventEnvelope,
   WsCommentaryMessage,
   WsInningsSummaryMessage,
-  WsPredictionSettledMessage
+  WsMatchUpdateMessage,
+  WsPredictionSettledMessage,
+  WsProviderHealthMessage
 } from '@shared/types';
 import {
   extractMatchIdFromChannel,
@@ -143,6 +146,8 @@ export type MatchCommentaryListener = (event: WsCommentaryMessage) => void;
 export type MatchWicketListener = (event: WicketAlertEvent) => void;
 export type MatchInningsSummaryListener = (event: WsInningsSummaryMessage) => void;
 export type MatchSettledListener = (event: WsPredictionSettledMessage) => void;
+export type MatchUpdateListener = (event: WsMatchUpdateMessage) => void;
+export type ProviderHealthListener = (event: WsProviderHealthMessage) => void;
 
 /**
  * Coordinates match ball-event, live chat, and prediction settlement fan-out across
@@ -158,6 +163,8 @@ export class MatchEventBus {
   private readonly wicketListeners = new Map<string, Set<MatchWicketListener>>();
   private readonly summaryListeners = new Map<string, Set<MatchInningsSummaryListener>>();
   private readonly settledListeners = new Map<string, Set<MatchSettledListener>>();
+  private readonly matchUpdateListeners = new Map<string, Set<MatchUpdateListener>>();
+  private readonly providerHealthListeners = new Set<ProviderHealthListener>();
   private readonly recentSeqs = new Map<string, Set<number>>();
   private readonly recentChatIds = new Map<string, Set<string>>();
   private readonly recentCommentarySeqs = new Map<string, Set<number>>();
@@ -578,6 +585,32 @@ export class MatchEventBus {
     }
   }
 
+  public subscribeMatchUpdate(matchId: string, listener: MatchUpdateListener): void {
+    let room = this.matchUpdateListeners.get(matchId);
+    if (!room) {
+      room = new Set<MatchUpdateListener>();
+      this.matchUpdateListeners.set(matchId, room);
+    }
+    room.add(listener);
+  }
+
+  public unsubscribeMatchUpdate(matchId: string, listener: MatchUpdateListener): void {
+    const room = this.matchUpdateListeners.get(matchId);
+    if (!room) return;
+    room.delete(listener);
+    if (room.size === 0) {
+      this.matchUpdateListeners.delete(matchId);
+    }
+  }
+
+  public subscribeProviderHealth(listener: ProviderHealthListener): void {
+    this.providerHealthListeners.add(listener);
+  }
+
+  public unsubscribeProviderHealth(listener: ProviderHealthListener): void {
+    this.providerHealthListeners.delete(listener);
+  }
+
   /**
    * Publishes a persisted BallEvent to Redis Pub/Sub when available,
    * and ALWAYS ensures local WebSocket clients receive it safely with deduplication.
@@ -727,6 +760,49 @@ export class MatchEventBus {
     }
   }
 
+  public publishMatchUpdate(match: Match): void {
+    const event: WsMatchUpdateMessage = {
+      type: 'match_update',
+      matchId: match.id,
+      match,
+      sourceType: match.sourceType ?? (match.provider ? 'REAL_API' : 'SIMULATOR'),
+      provider: match.provider ?? null,
+      ts: new Date().toISOString()
+    };
+
+    const room = this.matchUpdateListeners.get(match.id);
+    if (!room || room.size === 0) return;
+
+    for (const listener of room) {
+      try {
+        listener(event);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`[EVENT_BUS] Match update listener error for "${match.id}": ${message}`);
+      }
+    }
+  }
+
+  public publishProviderHealth(health: CricketDataHealthResponse): void {
+    if (this.providerHealthListeners.size === 0) return;
+
+    const event: WsProviderHealthMessage = {
+      type: 'provider_health',
+      overallSourceState: health.overallSourceState,
+      providers: health.providers,
+      ts: new Date().toISOString()
+    };
+
+    for (const listener of this.providerHealthListeners) {
+      try {
+        listener(event);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`[EVENT_BUS] Provider health listener error: ${message}`);
+      }
+    }
+  }
+
   public clear(): void {
     this.listeners.clear();
     this.chatListeners.clear();
@@ -734,6 +810,8 @@ export class MatchEventBus {
     this.wicketListeners.clear();
     this.summaryListeners.clear();
     this.settledListeners.clear();
+    this.matchUpdateListeners.clear();
+    this.providerHealthListeners.clear();
     this.recentSeqs.clear();
     this.recentChatIds.clear();
     this.recentCommentarySeqs.clear();

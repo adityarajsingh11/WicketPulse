@@ -7,6 +7,7 @@ import { matchEventBus } from './services/matchEventBus.js';
 import { RedisPubSubService } from './services/redisPubSub.js';
 import { simulatorManager } from './services/simulatorService.js';
 import { WicketPulseWsServer } from './sockets/wsServer.js';
+import { cricketSyncScheduler } from './workers/cricketSync.scheduler.js';
 
 const app = createApp(env);
 const server = http.createServer(app);
@@ -54,6 +55,13 @@ async function start(): Promise<void> {
     console.warn('[SIM] Demo simulator deferred because MongoDB is not connected.');
   }
 
+  // Start external real cricket data sync scheduler (~60s interval, safe if APIs unavailable)
+  if (env.cricketData.syncEnabled && getDatabaseStatus().connected) {
+    cricketSyncScheduler.start(60_000);
+  } else if (env.cricketData.syncEnabled) {
+    console.warn('[CRICKET_SYNC] Deferred because MongoDB is not connected.');
+  }
+
   server.listen(env.port, () => {
     console.log(`[SERVER] Listening on http://localhost:${env.port}`);
     console.log(`[SERVER] Health endpoint: http://localhost:${env.port}/api/health`);
@@ -72,6 +80,7 @@ function shutdown(signal: NodeJS.Signals): void {
   server.close(() => {
     void (async () => {
       try {
+        cricketSyncScheduler.stop();
         commentaryWorker.stop();
         await simulatorManager.stopAll();
         if (wsServer) {

@@ -8,6 +8,7 @@ import { createAuthMiddleware } from '../middleware/auth.js';
 import { validateQuery } from '../middleware/validate.js';
 import { leaderboardQuerySchema } from '../utils/validation.js';
 import { createAuthRouter } from './authRoutes.js';
+import { createCricketDataRouter } from './cricketData.routes.js';
 import { createHealthRouter } from './healthRoutes.js';
 import { createMatchRouter } from './matchRoutes.js';
 import { createNotificationRouter } from './notificationRoutes.js';
@@ -19,6 +20,7 @@ export function createApiRouter(env: AppEnv): Router {
   router.use('/health', createHealthRouter(env));
   router.use('/auth', createAuthRouter(env));
   router.use('/matches', createMatchRouter(env));
+  router.use('/cricket', createCricketDataRouter());
   router.use('/notifications', createNotificationRouter(env));
 
   // Phase 5: Global/weekly leaderboards & user gamification profile
