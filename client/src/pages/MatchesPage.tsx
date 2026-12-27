@@ -58,19 +58,34 @@ function MatchStatusBadge({ status }: { status: Match['status'] }) {
   );
 }
 
+type MatchFilter = 'ALL' | 'LIVE' | 'UPCOMING' | 'COMPLETED';
+
 function StatCard({
   label,
   value,
   icon: Icon,
   color,
+  active,
+  onClick,
 }: {
   label: string;
   value: number;
   icon: typeof Trophy;
   color: string;
+  active: boolean;
+  onClick: () => void;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`flex w-full items-center gap-3 rounded-xl border p-4 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+        active
+          ? 'border-emerald-500 bg-emerald-50/40 ring-2 ring-emerald-500/20 dark:border-emerald-400 dark:bg-slate-900 dark:ring-emerald-400/20'
+          : 'border-slate-200 bg-white hover:border-emerald-500/40 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-emerald-500/40'
+      }`}
+    >
       <div className={`rounded-xl p-2.5 ${color}`}>
         <Icon className="h-5 w-5" />
       </div>
@@ -84,7 +99,7 @@ function StatCard({
           {label}
         </p>
       </div>
-    </div>
+    </button>
   );
 }
 
@@ -114,6 +129,7 @@ export function MatchesPage() {
   const { isAdmin } = useAuth();
 
   const [matches, setMatches] = useState<Match[]>([]);
+  const [activeFilter, setActiveFilter] = useState<MatchFilter>('ALL');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -148,7 +164,7 @@ export function MatchesPage() {
   }, [loadMatches]);
 
   const liveCount = matches.filter(
-    (match) => match.status === 'LIVE'
+    (match) => match.status === 'LIVE' || match.status === 'INNINGS_BREAK'
   ).length;
 
   const upcomingCount = matches.filter(
@@ -158,6 +174,14 @@ export function MatchesPage() {
   const completedCount = matches.filter(
     (match) => match.status === 'COMPLETED'
   ).length;
+
+  const filteredMatches = matches.filter((match) => {
+    if (activeFilter === 'ALL') return true;
+    if (activeFilter === 'LIVE') {
+      return match.status === 'LIVE' || match.status === 'INNINGS_BREAK';
+    }
+    return match.status === activeFilter;
+  });
 
   return (
     <div className="space-y-8 pb-10">
@@ -227,6 +251,8 @@ export function MatchesPage() {
             value={matches.length}
             icon={Trophy}
             color="bg-violet-500/10 text-violet-600 dark:text-violet-400"
+            active={activeFilter === 'ALL'}
+            onClick={() => setActiveFilter('ALL')}
           />
 
           <StatCard
@@ -234,6 +260,8 @@ export function MatchesPage() {
             value={liveCount}
             icon={Activity}
             color="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+            active={activeFilter === 'LIVE'}
+            onClick={() => setActiveFilter('LIVE')}
           />
 
           <StatCard
@@ -241,6 +269,8 @@ export function MatchesPage() {
             value={upcomingCount}
             icon={CalendarDays}
             color="bg-blue-500/10 text-blue-600 dark:text-blue-400"
+            active={activeFilter === 'UPCOMING'}
+            onClick={() => setActiveFilter('UPCOMING')}
           />
 
           <StatCard
@@ -248,6 +278,8 @@ export function MatchesPage() {
             value={completedCount}
             icon={CheckCircle2}
             color="bg-slate-500/10 text-slate-600 dark:text-slate-300"
+            active={activeFilter === 'COMPLETED'}
+            onClick={() => setActiveFilter('COMPLETED')}
           />
         </motion.section>
       )}
@@ -288,13 +320,21 @@ export function MatchesPage() {
             </div>
 
             <span className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-zinc-300">
-              {matches.length} Matches
+              {filteredMatches.length} Matches
             </span>
           </div>
 
+          {filteredMatches.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
+              <EmptyState
+                title={`No ${activeFilter.toLowerCase()} matches`}
+                description="Select another summary card to view other fixtures."
+              />
+            </div>
+          ) : (
           <div className="grid gap-5 md:grid-cols-2">
             <AnimatePresence>
-              {matches.map((match, index) => {
+              {filteredMatches.map((match, index) => {
                 const isDemo = isDemoMatch(match);
                 return (
                 <motion.article
@@ -459,6 +499,7 @@ export function MatchesPage() {
               })}
             </AnimatePresence>
           </div>
+          )}
         </section>
       )}
 
