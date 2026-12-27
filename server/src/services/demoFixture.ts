@@ -72,6 +72,9 @@ export async function ensureDemoMatch(intervalMs = 3000): Promise<void> {
       seq: 0,
       version: 0,
       resultText: null,
+      isDemo: true,
+      sourceType: 'SIMULATOR',
+      provider: null,
       simulator: {
         active: false,
         intervalMs,

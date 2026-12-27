@@ -579,7 +579,12 @@ export function MatchCentrePage() {
     onCommentary: handleWsCommentary,
     onInningsSummary: handleWsSummary,
     onMatchUpdate: (updated) => {
-      setMatch(updated);
+      setMatch((prev) => {
+        if (prev && updated.seq < prev.seq && updated.cycle === prev.cycle) {
+          return prev;
+        }
+        return updated;
+      });
     },
     onChatMessage: (chatMsg) => {
       setLiveChatMessages((prev) => [...prev.slice(-99), chatMsg]);

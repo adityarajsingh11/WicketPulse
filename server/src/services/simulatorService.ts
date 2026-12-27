@@ -95,8 +95,9 @@ export class MatchSimulatorManager {
     }
 
     // Strict source isolation: never acquire a lease or start a loop for a real external API match
+    // Use Boolean(existingMatch.provider) so legacy documents where `provider` is undefined are treated as simulator matches
     if (
-      existingMatch.provider !== null ||
+      Boolean(existingMatch.provider) ||
       existingMatch.sourceType === 'REAL_API' ||
       existingMatch.sourceType === 'API_UNAVAILABLE'
     ) {

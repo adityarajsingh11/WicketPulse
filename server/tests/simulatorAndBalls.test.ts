@@ -242,4 +242,55 @@ describe('Phase 3: Live Simulator, Ball Persistence & APIs', () => {
     expect(res.status).toBe(200);
     expect(res.body).toStrictEqual({ status: 'ok' });
   });
+
+  it('publishes updated batting and bowling player statistics via match_update on EVERY consecutive delivery within the same over', async () => {
+    await ensureDemoMatch();
+    const { matchEventBus } = await import('../src/services/matchEventBus.js');
+    const updates: Array<{
+      seq: number;
+      batterRuns: number;
+      batterBalls: number;
+      batterFours: number;
+      bowlerRuns: number;
+      bowlerOvers: string;
+    }> = [];
+
+    const listener = (event: {
+      match: {
+        seq: number;
+        innings: Array<{
+          battingCard?: Array<{ runs: number; balls: number; fours: number }>;
+          bowlingCard?: Array<{ runsConceded: number; overs: string }>;
+        }>;
+      };
+    }) => {
+      const inn = event.match.innings[0];
+      const bat = inn?.battingCard?.[0];
+      const bowl = inn?.bowlingCard?.[0];
+      if (bat && bowl) {
+        updates.push({
+          seq: event.match.seq,
+          batterRuns: bat.runs,
+          batterBalls: bat.balls,
+          batterFours: bat.fours,
+          bowlerRuns: bowl.runsConceded,
+          bowlerOvers: bowl.overs
+        });
+      }
+    };
+
+    matchEventBus.subscribeMatchUpdate(DEMO_MATCH_ID, listener);
+    try {
+      await stepMatchSimulation(DEMO_MATCH_ID, { delivery: { runsBat: 4, extraType: 'NONE' } });
+      await stepMatchSimulation(DEMO_MATCH_ID, { delivery: { runsBat: 0, extraType: 'NONE' } });
+      await stepMatchSimulation(DEMO_MATCH_ID, { delivery: { runsBat: 6, extraType: 'NONE' } });
+    } finally {
+      matchEventBus.unsubscribeMatchUpdate(DEMO_MATCH_ID, listener);
+    }
+
+    expect(updates).toHaveLength(3);
+    expect(updates[0]).toMatchObject({ seq: 1, batterRuns: 4, batterBalls: 1, batterFours: 1, bowlerRuns: 4, bowlerOvers: '0.1' });
+    expect(updates[1]).toMatchObject({ seq: 2, batterRuns: 4, batterBalls: 2, batterFours: 1, bowlerRuns: 4, bowlerOvers: '0.2' });
+    expect(updates[2]).toMatchObject({ seq: 3, batterRuns: 10, batterBalls: 3, batterFours: 1, bowlerRuns: 10, bowlerOvers: '0.3' });
+  });
 });

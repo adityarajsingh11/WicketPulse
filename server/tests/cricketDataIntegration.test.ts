@@ -884,4 +884,30 @@ describe('Real Cricket Data Integration (SportScore + CricketData)', () => {
     expect(apiRes.status).toBe(200);
     expect(apiRes.body.match.venue).toBe('SuperSport Park, Centurion');
   });
+
+  it('allows simulation on legacy demo match when provider/sourceType are missing (undefined) while still blocking real matches', async () => {
+    await ensureDemoMatch();
+    // Simulate a pre-integration legacy demo document in MongoDB with unset provider & sourceType
+    await MatchModel.updateOne(
+      { _id: DEMO_MATCH_ID },
+      { $unset: { provider: 1, sourceType: 1 } }
+    );
+
+    const legacy = await MatchModel.findById(DEMO_MATCH_ID).lean();
+    expect(legacy?.provider).toBeUndefined();
+    expect(legacy?.sourceType).toBeUndefined();
+
+    // Step 1 Ball succeeds
+    const stepped = await stepMatchSimulation(DEMO_MATCH_ID, {
+      delivery: { runsBat: 4, extraType: 'NONE' }
+    });
+    expect(stepped.ballEvent.matchId).toBe(DEMO_MATCH_ID);
+    expect(stepped.ballEvent.runsBat).toBe(4);
+
+    // Start Auto & Pause succeed
+    const started = await simulatorManager.start(DEMO_MATCH_ID, 3000);
+    expect(started.running).toBe(true);
+    const paused = await simulatorManager.pause(DEMO_MATCH_ID);
+    expect(paused.running).toBe(false);
+  });
 });

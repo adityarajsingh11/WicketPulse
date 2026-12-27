@@ -133,8 +133,9 @@ export async function stepMatchSimulation(
     }
 
     // Strict source isolation: real external API matches MUST NEVER receive fabricated simulator deliveries
+    // Use Boolean(doc.provider) so legacy documents where `provider` is undefined are treated as simulator matches
     if (
-      doc.provider !== null ||
+      Boolean(doc.provider) ||
       doc.sourceType === 'REAL_API' ||
       doc.sourceType === 'API_UNAVAILABLE'
     ) {
@@ -243,6 +244,8 @@ export async function stepMatchSimulation(
 
     // Publish ONLY after MongoDB persistence succeeds (never broadcast uncommitted events)
     await matchEventBus.publishBallEvent(applied.ballEvent, publicMatch);
+    // Push full updated match snapshot (battingCard, bowlingCard, striker/nonStriker, bowler, CRR/RRR) on EVERY delivery
+    matchEventBus.publishMatchUpdate(publicMatch);
 
     // Wicket Notification System: emit unique live wicket alert (+ optional Web Push when VAPID configured)
     if (applied.ballEvent.wicket) {
