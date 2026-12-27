@@ -50,6 +50,7 @@ It combines a cricket scoring engine, WebSocket communication, Redis integration
 ## 📖 Table of Contents
 
 - [✨ Features](#-features)
+- [📸 Screenshots & Features](#-screenshots--features)
 - [🛠️ Tech Stack](#️-tech-stack)
 - [🏗️ System Architecture](#️-system-architecture)
 - [📁 Project Structure](#-project-structure)
@@ -104,6 +105,69 @@ It combines a cricket scoring engine, WebSocket communication, Redis integration
 - Dark, Light and System themes.
 - Animated UI components.
 - Match and system status pages.
+
+---
+
+## 📸 Screenshots & Features
+
+Explore the WicketPulse interface and its key features through the screenshots below.
+
+### 🏠 1. Home & Match Discovery
+
+The home page provides an overview of cricket matches and helps users discover available matches.
+
+![Home Page](Screenshots/HomePage.png)
+
+![Matches Section](Screenshots/Matches_Section.png)
+
+### 🏏 2. Live Match Centre & Scorecard
+
+The Match Centre displays live match information, current scores, overs, wickets and ball-by-ball updates. The scorecard provides detailed innings information.
+
+![Match Centre](Screenshots/Match_Center.png)
+
+![Scorecard](Screenshots/Scorecard.png)
+
+### ⚡ 3. Ball-by-Ball Commentary
+
+Follow every delivery with real-time ball updates and AI-powered commentary.
+
+![Ball-by-Ball Commentary](Screenshots/BallbyBall_Commentary.png)
+
+### 🤖 4. AI-Powered Match Intelligence
+
+WicketPulse provides AI-powered match insights, innings summaries and an interactive Ask the Match feature.
+
+![AI Summary](Screenshots/AI_Summary.png)
+
+![Ask the Match](Screenshots/AskMatch.png)
+
+### 🎯 5. Predictions & Leaderboard
+
+Fans can participate in match predictions, track their performance and compare rankings through the leaderboard.
+
+![Prediction Section](Screenshots/Prediction_Section.png)
+
+![Leaderboard](Screenshots/LeaderBoard.png)
+
+### 💬 6. Fan Community
+
+The fan chat feature enables users to interact and discuss matches in real time.
+
+![Fan Chat](Screenshots/Fan_Chat.png)
+
+### 👤 7. User Profile
+
+Users can explore their profile information, prediction statistics and achievements.
+
+![User Profile](Screenshots/User_Profile.png)
+
+### 🛠️ 8. System Status & Monitoring
+
+The system status page provides visibility into application health and connected backend services.
+
+![System Status](Screenshots/SystemStatus.png)
+
 
 ---
 
@@ -516,6 +580,8 @@ See the [LICENSE](LICENSE) file for details.
 ---
 
 ## 👨‍💻 Author
+
+**Developed by Aditya Raj Singh**
 
 Developed as a cricket-focused full-stack project using modern web technologies.
 
