@@ -31,6 +31,10 @@ Developed and branded as **WicketPulse**.
 ![WebSocket](https://img.shields.io/badge/REAL--TIME-WebSocket-010101?logo=socketdotio&logoColor=white)
 ![AI](https://img.shields.io/badge/AI-Gemini%20%26%20Groq-8E75B2)
 
+![Cricket Data](https://img.shields.io/badge/CRICKET%20DATA-SportScore%20%26%20CricAPI-00A86B)
+![Frontend Hosting](https://img.shields.io/badge/DEPLOYMENT-Vercel-000000?logo=vercel&logoColor=white)
+![Backend Hosting](https://img.shields.io/badge/HOSTING-Render-46E3B7?logo=render&logoColor=black)
+
 </div>
 
 ---
@@ -419,7 +423,49 @@ WicketPulse is prepared for cloud deployment.
 
 ## 🌐 Real Cricket Data Integration
 
-WicketPulse integrates **SportScore** (primary, anonymous free tier with optional `SPORTSCORE_API_KEY`) and **CricketData / CricAPI v1** (secondary, `CRICKETDATA_API_KEY` with 100 hits/day hard budget) under `/api/cricket/*`. See [docs/CRICKET_API_INTEGRATION.md](docs/CRICKET_API_INTEGRATION.md) for provider limits, endpoints, source isolation, and fallback behavior.
+WicketPulse integrates external cricket data providers to bring real-world cricket fixtures and match information into the platform.
+
+### 🏏 Cricket Data Providers
+
+| Provider | Role | Configuration |
+|---|---|---|
+| SportScore | Primary cricket data provider | `SPORTSCORE_API_KEY` (optional) |
+| CricketData / CricAPI | Secondary provider for fallback and enrichment | `CRICKETDATA_API_KEY` |
+
+### ⚡ Integration Capabilities
+
+- Fetch real cricket fixtures and match information.
+- Synchronize upcoming fixtures with MongoDB.
+- Retrieve live match information from supported providers.
+- Display verified match date, time and venue when available.
+- Integrate cricket scorecard and match information where provider data is available.
+- Normalize external cricket data into the WicketPulse internal data model.
+- Preserve existing match records and prevent duplicate fixture creation.
+
+### 🔄 Live Data & Demo Simulator
+
+WicketPulse supports two match-data experiences:
+
+- **Real Cricket Data:** Uses external cricket providers for real-world match information.
+- **Demo Simulator:** Runs an independent demo match with automated ball-by-ball updates for development and demonstration.
+
+The demo simulator is designed to provide a usable cricket experience independently of external live data availability.
+
+### 🛡️ Reliability & API Usage
+
+- SportScore is the primary data source.
+- CricketData is used selectively for fallback and enrichment.
+- CricketData API usage is controlled to respect its daily request quota.
+- Provider data is validated before being processed.
+- External provider failures should not interrupt the independent demo simulator.
+
+### 📚 Provider Documentation
+
+For detailed endpoints, API limits, synchronization, data normalization and provider-specific behavior, see:
+
+[Cricket API Integration Documentation](docs/CRICKET_API_INTEGRATION.md)
+
+**Data Attribution:** Cricket data obtained from external providers should be displayed with the applicable provider attribution.
 
 ---
 
