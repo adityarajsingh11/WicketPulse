@@ -3,7 +3,7 @@ services:
     name: wicketpulse-api
     runtime: node
     rootDir: .
-    buildCommand: npm install && npm --prefix server run build
+    buildCommand: npm --prefix server ci --include=dev && npm --prefix server run build
     startCommand: npm --prefix server run start
     healthCheckPath: /api/health
     envVars:
