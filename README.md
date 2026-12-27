@@ -107,7 +107,6 @@ It combines a cricket scoring engine, WebSocket communication, Redis integration
 - Match and system status pages.
 
 ---
-
 ## 📸 Screenshots & Features
 
 Explore the WicketPulse interface and its key features through the screenshots below.
@@ -116,56 +115,68 @@ Explore the WicketPulse interface and its key features through the screenshots b
 
 The home page provides an overview of cricket matches and helps users discover available matches.
 
+**Home Page**
 ![Home Page](Screenshots/HomePage.png)
 
+**Matches Section**
 ![Matches Section](Screenshots/Matches_Section.png)
 
 ### 🏏 2. Live Match Centre & Scorecard
 
 The Match Centre displays live match information, current scores, overs, wickets and ball-by-ball updates. The scorecard provides detailed innings information.
 
+**Live Match Centre**
 ![Match Centre](Screenshots/Match_Center.png)
 
+**Detailed Scorecard**
 ![Scorecard](Screenshots/Scorecard.png)
 
 ### ⚡ 3. Ball-by-Ball Commentary
 
 Follow every delivery with real-time ball updates and AI-powered commentary.
 
+**Live Ball-by-Ball Commentary**
 ![Ball-by-Ball Commentary](Screenshots/BallbyBall_Commentary.png)
 
 ### 🤖 4. AI-Powered Match Intelligence
 
 WicketPulse provides AI-powered match insights, innings summaries and an interactive Ask the Match feature.
 
+**AI Innings Summary**
 ![AI Summary](Screenshots/AI_Summary.png)
 
+**Ask the Match**
 ![Ask the Match](Screenshots/AskMatch.png)
 
 ### 🎯 5. Predictions & Leaderboard
 
 Fans can participate in match predictions, track their performance and compare rankings through the leaderboard.
 
+**Match Predictions**
 ![Prediction Section](Screenshots/Prediction_Section.png)
 
+**Leaderboard Rankings**
 ![Leaderboard](Screenshots/LeaderBoard.png)
 
 ### 💬 6. Fan Community
 
 The fan chat feature enables users to interact and discuss matches in real time.
 
+**Real-Time Fan Chat**
 ![Fan Chat](Screenshots/Fan_Chat.png)
 
 ### 👤 7. User Profile
 
 Users can explore their profile information, prediction statistics and achievements.
 
+**User Profile & Statistics**
 ![User Profile](Screenshots/User_Profile.png)
 
 ### 🛠️ 8. System Status & Monitoring
 
 The system status page provides visibility into application health and connected backend services.
 
+**System Health Dashboard**
 ![System Status](Screenshots/SystemStatus.png)
 
 
