@@ -56,6 +56,7 @@ It combines a cricket scoring engine, WebSocket communication, Redis integration
 - [⚙️ Getting Started](#️-getting-started)
 - [🔌 API Overview](#-api-overview)
 - [🚀 Deployment](#-deployment)
+- [🌐 Real Cricket Data Integration](#-real-cricket-data-integration)
 - [📄 License](#-license)
 
 ---
@@ -295,29 +296,66 @@ cp client/.env.example client/.env
 Configure your backend `server/.env`:
 
 ```env
+
+# Server Configuration
 PORT=5000
 NODE_ENV=development
-
 CLIENT_URL=http://localhost:5173
 
+# Database
 MONGODB_URI=your_mongodb_connection_string
 
-JWT_SECRET=your_jwt_secret
+# Authentication
+JWT_SECRET=replace_with_secure_random_secret
 JWT_EXPIRES_IN=7d
 
-REDIS_URL=your_redis_connection_string
+# Admin Seeding (only for seed:admin command)
+ADMIN_NAME=
+ADMIN_EMAIL=
+ADMIN_PASSWORD=
 
-GEMINI_API_KEY=your_gemini_api_key
-GROQ_API_KEY=your_groq_api_key
+# Redis - Pub/Sub & Leaderboard Cache
+REDIS_URL=
 
-VAPID_PUBLIC_KEY=your_vapid_public_key
-VAPID_PRIVATE_KEY=your_vapid_private_key
-VAPID_SUBJECT=mailto:your_email@example.com
+# AI Providers (Server-side only)
+GEMINI_API_KEY=
+GEMINI_MODEL_LIGHT=gemini-3.5-flash-lite
+GEMINI_MODEL_ADVANCED=gemini-3.6-flash
 
+GROQ_API_KEY=
+GROQ_MODEL_LIGHT=openai/gpt-oss-20b
+GROQ_MODEL_ADVANCED=openai/gpt-oss-120b
+
+AI_TIMEOUT_MS=8000
+AI_MAX_RETRIES=2
+AI_COMMENTARY_CONCURRENCY=2
+
+# Web Push Notifications
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VAPID_SUBJECT=mailto:alerts@yourdomain.com
+
+# External Cricket Data Providers
+SPORTSCORE_API_KEY=
+SPORTSCORE_BASE_URL=https://sportscore.com
+
+CRICKETDATA_API_KEY=
+CRICKETDATA_BASE_URL=https://api.cricapi.com/v1
+CRICKET_SYNC_ENABLED=true
+
+# Request Configuration
 JSON_BODY_LIMIT=1mb
 
+# Demo Match Simulator
 SIM_INTERVAL_MS=3000
 DEMO_SIM_AUTOSTART=true
+
+# Completed Match Data Retention
+MATCH_RETENTION_ENABLED=false
+MATCH_RETENTION_DAYS=30
+MATCH_RETENTION_DRY_RUN=true
+
+
 ```
 
 Configure the frontend `client/.env`:

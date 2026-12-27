@@ -1,5 +1,4 @@
 
-
 # 🏏 WicketPulse — System Architecture
 
 > **Every Ball. Every Moment. Every Pulse.**
@@ -8,7 +7,9 @@ WicketPulse is a real-time cricket platform that brings live scores, ball-by-bal
 
 It uses React and TypeScript for the frontend, Node.js and Express for the backend, MongoDB for data storage, and WebSockets for real-time communication.
 
+---
 
+## 📌 Project Overview
 
 **Project:** WicketPulse  
 **Architecture:** TypeScript ESM Monorepo  
@@ -18,9 +19,10 @@ It uses React and TypeScript for the frontend, Node.js and Express for the backe
 **Real-Time Communication:** Native WebSocket (`ws`)  
 **Caching & Pub/Sub:** Redis  
 **AI Integration:** Google Gemini + Groq  
-**Authentication:** JWT + bcrypt  
+**Cricket Data Integration:** SportScore (Primary) + CricketData / CricAPI (Secondary)  
+**Authentication:** JWT + bcryptjs  
 **Notifications:** Web Push + Service Worker  
-**Deployment:** Vercel + Render (Prepared)
+**Deployment:** Vercel + Render (Deployed)
 
 ---
 
@@ -47,12 +49,12 @@ It uses React and TypeScript for the frontend, Node.js and Express for the backe
 
 ## 1. 📊 Implementation Status
 
-The following table shows the current development status of WicketPulse.
+The following table shows the implementation and deployment status of WicketPulse.
 
 | Module | Status | Description |
 |---|---|---|
 | Project Setup & Shared Types | Implemented | TypeScript monorepo and shared contracts |
-| Authentication & Match Management | Implemented | JWT login, registration and match CRUD |
+| Authentication & Match Management | Implemented | JWT login, registration and match management |
 | Cricket Engine & Simulator | Implemented | Cricket rules and demo match simulation |
 | WebSocket & Redis | Implemented | Live updates, replay and optional Redis |
 | Predictions & Leaderboards | Implemented | Prediction submission and result settlement |
@@ -60,69 +62,90 @@ The following table shows the current development status of WicketPulse.
 | AI Integration | Implemented | Gemini, Groq and AI-powered features |
 | Theme & System Status | Implemented | Dark, Light, System and diagnostics |
 | Wicket Notifications | Implemented | Popup, sound and optional Web Push |
-| Cloud Deployment | Prepared | Deployment configuration is available |
-| External Cricket API | Planned | External live cricket feed is not implemented |
+| Cloud Deployment | Deployed | Frontend on Vercel and backend on Render |
+| External Cricket API Integration | Implemented | SportScore primary and CricketData/CricAPI secondary |
+| Upcoming Fixture Synchronization | Implemented | Cricket fixtures synchronized with MongoDB |
+| Cricket Data Normalization | Implemented | External provider data normalized into internal match models |
+| Match Date, Time & Venue | Implemented | Fixture metadata displayed when available |
+| Demo Simulator | Implemented | Independent demo simulator remains available |
 
 ---
 
 ## 2. 🏗️ High-Level System Architecture
 
-WicketPulse follows a client-server architecture.
+WicketPulse follows a client-server architecture built with a TypeScript-based monorepo.
 
-The frontend communicates with the backend through REST APIs and WebSockets. The backend processes match data, handles user requests, manages AI services and sends notifications.
+The frontend communicates with the backend through REST APIs and WebSockets. The backend processes match data, handles user requests, manages AI services, synchronizes external cricket data and sends notifications.
 
 MongoDB stores the main application data, while Redis provides optional caching and Pub/Sub support.
+
+WicketPulse integrates SportScore as its primary cricket data provider and CricketData / CricAPI as its secondary provider.
+
+The demo simulator operates independently of external cricket APIs, allowing demo matches to continue even when external providers are unavailable.
 
 ### Architecture Diagram
 
 ```mermaid
 flowchart TB
-    subgraph Client["Frontend SPA (client/ — Vercel)"]
-        UI["React 18 + Vite 6 + Tailwind CSS"]
+    subgraph Client["Frontend SPA (client/ - Vercel)"]
+        UI["React + Vite + TypeScript"]
         Ctx["Theme / Notification / Auth Contexts"]
         Api["Axios Client (/api/*)"]
         WsC["Native WebSocket Client (/ws)"]
         SW["Service Worker (public/sw.js)"]
     end
 
-    subgraph Server["Backend Server (server/ — Render)"]
-        Express["Express 4 App (app.ts)"]
+    subgraph Server["Backend Server (server/ - Render)"]
+        Express["Express Application"]
         WS["WicketPulseWsServer (ws)"]
-        Sim["SimulatorManager (Mongo Lease)"]
-        Engine["Cricket Engine (Pure TS)"]
-        Bus["MatchEventBus (Dedupe + Fan-Out)"]
-        AI["AiService + CommentaryWorker"]
-        Push["PushNotificationService (web-push)"]
+        Sim["Simulator Service"]
+        Engine["Cricket Engine"]
+        Bus["Match Event Bus"]
+        AI["AI Service + Commentary Worker"]
+        Push["Push Notification Service"]
+        CricketService["Cricket Data Integration Service"]
     end
 
-    subgraph Data["Data & External Services"]
-        Mongo[("MongoDB Atlas\n(Source of Truth)")]
-        Redis[("Redis (Optional)\nPub/Sub + Cache")]
-        Gemini["Google Gemini API\n(Primary AI)"]
-        Groq["Groq API\n(Backup AI)"]
-        PushSvc["Browser Push Services\n(VAPID)"]
+    subgraph Data["Database and External Services"]
+        Mongo[("MongoDB Atlas")]
+        Redis[("Redis - Optional")]
+        SportScore["SportScore API - Primary"]
+        CricketData["CricketData / CricAPI - Secondary"]
+        Gemini["Google Gemini API"]
+        Groq["Groq API"]
+        PushSvc["Browser Push Services"]
     end
 
     UI --> Ctx
     UI --> Api
     UI --> WsC
+
     Api -->|"HTTPS REST"| Express
-    WsC <-->|"WSS /ws?matchId&since"| WS
-    SW <-- "Web Push" --- PushSvc
+    WsC <-->|"WSS /ws"| WS
+    SW <-->|"Web Push"| PushSvc
 
     Express --> Engine
     Express --> AI
     Express --> Push
+    Express --> CricketService
+    Express --> Mongo
+
     Sim --> Engine
     Engine -->|"Persist First"| Mongo
-    Express --> Mongo
-    WS -->|"Replay since seq"| Mongo
+
+    WS -->|"Event Replay"| Mongo
     Engine --> Bus
     Bus <-->|"Pub/Sub"| Redis
     Bus --> WS
+
+    CricketService --> SportScore
+    CricketService --> CricketData
+    CricketService -->|"Normalized Data"| Mongo
+
     AI --> Gemini
     AI -.->|"Fallback"| Groq
     AI --> Mongo
+
     Push --> PushSvc
 ```
 
@@ -130,107 +153,187 @@ flowchart TB
 
 - 💻 **Frontend:** Displays match information and handles user interactions.
 - ⚙️ **Backend:** Processes requests and manages application logic.
+- 🏏 **Cricket Engine:** Processes deliveries and calculates match scores using cricket rules.
+- 🎮 **Demo Simulator:** Generates automatic demo match events independently of external cricket APIs.
+- 🌐 **Cricket Data Service:** Fetches and normalizes cricket data from SportScore and CricketData / CricAPI.
 - 🗄️ **MongoDB:** Stores users, matches, scores, predictions and chat messages.
-- 🔄 **WebSocket:** Delivers live match updates.
+- 🔌 **WebSocket:** Delivers live match updates to connected clients.
 - ⚡ **Redis:** Provides optional caching and event broadcasting.
 - 🤖 **AI Services:** Generate commentary, answer questions and moderate chat.
 - 🔔 **Notification Service:** Handles wicket alerts and browser push notifications.
+
+### System Communication Flow
+
+**1. Real Cricket Data Flow**
+
+1. The cricket data synchronization process requests available cricket information.
+2. The Cricket Data Service communicates with the configured external provider.
+3. External data is normalized into WicketPulse internal match models.
+4. Available fixtures and match information are synchronized with MongoDB.
+5. The frontend retrieves match information through backend REST APIs.
+
+**2. Demo Match Simulation Flow**
+
+1. The Simulator generates a delivery for the demo match.
+2. The Cricket Engine processes the delivery and calculates the updated score.
+3. Match state and ball events are saved in MongoDB.
+4. The Match Event Bus publishes the update.
+5. Connected clients receive the update through WebSocket.
+
+**3. AI and Notification Flow**
+
+1. The backend sends AI requests to the AI service.
+2. Gemini handles primary AI requests, with Groq configured as a backup provider.
+3. The notification service handles wicket alerts and browser push notifications.
+
+**Important:** MongoDB is the primary source of truth for application data. Match data is persisted before being broadcast to connected clients. The demo simulator operates independently of external cricket API availability.
 
 ---
 
 ## 3. 📁 Project Structure
 
-WicketPulse is organised as a monorepo with separate frontend and backend applications.
+WicketPulse is organized as a monorepo with separate frontend and backend applications.
 
 ```text
-    WicketPulse/
-    ├── client/                              # React 18 + Vite 6 + TypeScript + Tailwind SPA
-    │   ├── public/
-    │   │   ├── favicon.svg
-    │   │   └── sw.js                        # Service Worker for background Web Push
-    │   ├── src/
-    │   │   ├── components/                  # Reusable panels, states, overlays, guards
-    │   │   │   ├── AskMatchPanel.tsx        # M6-B Ask the Match UI
-    │   │   │   ├── EmptyState.tsx
-    │   │   │   ├── ErrorState.tsx
-    │   │   │   ├── InningsSummaryPanel.tsx  # G2 3-highlight innings summary UI
-    │   │   │   ├── LoadingState.tsx
-    │   │   │   ├── MatchChatPanel.tsx       # Live moderated match chat UI
-    │   │   │   ├── MatchPredictionsPanel.tsx# Predictions & admin settlement UI
-    │   │   │   ├── NotificationSettingsBar.tsx # Sound mute + browser push controls
-    │   │   │   ├── ProtectedRoute.tsx       # Auth & role route guard
-    │   │   │   └── WicketAlertOverlay.tsx   # Full-screen animated WICKET! popup
-    │   │   ├── constants/appConfig.ts       # Branding, endpoint constants, roadmap
-    │   │   ├── context/
-    │   │   │   ├── AuthContext.tsx          # JWT token & user session state
-    │   │   │   ├── NotificationContext.tsx  # Sound, permission, SW push, dedupe
-    │   │   │   └── ThemeContext.tsx         # Dark / Light / System preference
-    │   │   ├── hooks/
-    │   │   │   ├── useApiHealth.ts          # /api/health polling hook
-    │   │   │   └── useMatchWebSocket.ts     # Reconnecting WS hook with seq resume
-    │   │   ├── layouts/MainLayout.tsx       # Sticky header, theme/alert bars, mobile drawer
-    │   │   ├── pages/                       # Route views (Home, Matches, MatchCentre,
-    │   │   │                                # Leaderboard, Profile, Login, Signup,
-    │   │   │                                # AdminMatches, SystemStatus, NotFound)
-    │   │   ├── services/                    # apiClient, auth, match, community,
-    │   │   │                                # ai, health, notification, wsClient
-    │   │   ├── utils/wicketSound.ts         # Local Web Audio API wicket chime
-    │   │   ├── App.tsx                      # Providers + React Router routes
-    │   │   ├── index.css                    # Theme CSS vars & light-mode contrast rules
-    │   │   └── main.tsx
-    │   ├── index.html                       # Includes pre-paint no-flash theme script
-    │   ├── tailwind.config.js               # darkMode: 'class', CSS var palette
-    │   ├── vercel.json                      # Vercel build + SPA rewrite config
-    │   └── vite.config.ts
-    ├── server/                              # Node.js + Express 4 + strict TS (NodeNext ESM)
-    │   ├── src/
-    │   │   ├── config/                      # database.ts, env.ts (Zod), redis.ts (channels)
-    │   │   ├── constants/httpStatus.ts
-    │   │   ├── controllers/                 # ai, auth, community, health, match, notification
-    │   │   ├── middleware/                  # auth, errorHandler, notFound, validate
-    │   │   ├── models/                      # BallEvent, ChatMessage, InningsSummaryDoc,
-    │   │   │                                # Match, Prediction, PredictionSettlement,
-    │   │   │                                # PushSubscription, User, UserAchievement
-    │   │   ├── routes/                      # index, auth, health, match, notification
-    │   │   ├── scripts/seedAdmin.ts         # Trusted CLI admin creator/updater
-    │   │   ├── services/
-    │   │   │   ├── ai/                      # aiRuntime, aiService, askMatchService,
-    │   │   │   │                            # commentaryWorker, fallbackCommentary,
-    │   │   │   │                            # inningsSummaryService, moderationService,
-    │   │   │   │                            # usageTracker
-    │   │   │   ├── achievementService.ts
-    │   │   │   ├── authService.ts
-    │   │   │   ├── ballGenerator.ts
-    │   │   │   ├── chatService.ts
-    │   │   │   ├── cricketEngine.ts         # Pure TypeScript cricket scoring rules
-    │   │   │   ├── demoFixture.ts           # 5-over IND vs AUS "demo" match seeder
-    │   │   │   ├── leaderboardService.ts
-    │   │   │   ├── liveMatchService.ts      # Optimistic lock step & ball persistence
-    │   │   │   ├── matchEventBus.ts         # Pub/Sub + local rooms + dedupe caches
-    │   │   │   ├── matchService.ts
-    │   │   │   ├── predictionConfig.ts
-    │   │   │   ├── predictionService.ts
-    │   │   │   ├── pushService.ts           # VAPID Web Push delivery & stale pruning
-    │   │   │   ├── redisPubSub.ts           # ioredis dual-client Pub/Sub + cache adapter
-    │   │   │   ├── simulatorService.ts      # Interval loop + MongoDB lease lock
-    │   │   │   └── wicketNotificationService.ts
-    │   │   ├── sockets/                     # wsProtocol.ts, wsServer.ts
-    │   │   ├── types/express.d.ts
-    │   │   ├── utils/                       # AppError, asyncHandler, validation (Zod)
-    │   │   ├── app.ts                       # Pure Express factory (`createApp(env)`)
-    │   │   └── server.ts                    # Startup, bootstrap & graceful shutdown
-    │   ├── tests/                           # 9 Vitest suites (55 tests)
-    │   ├── .env.example
-    │   ├── tsconfig.json
-    │   └── tsconfig.test.json
-    ├── shared/types/index.d.ts              # Pure TS declaration contracts (@shared/types)
-    ├── docs/                                # ARCHITECTURE, API_DESIGN, DATABASE_DESIGN,
-    │                                        # DEVELOPMENT_GUIDE
-    ├── render.yaml                          # Render backend deployment blueprint
-    ├── package.json                         # Root orchestration scripts
-    ├── README.md
-    └── ARCHITECTURE.md
-
+WicketPulse/
+│
+├── client/                              # React + Vite + TypeScript + Tailwind
+│   ├── public/
+│   │   ├── favicon.svg
+│   │   └── sw.js                        # Web Push Service Worker
+│   │
+│   ├── src/
+│   │   ├── components/                  # Reusable UI components
+│   │   │   ├── AskMatchPanel.tsx
+│   │   │   ├── EmptyState.tsx
+│   │   │   ├── ErrorState.tsx
+│   │   │   ├── InningsSummaryPanel.tsx
+│   │   │   ├── LoadingState.tsx
+│   │   │   ├── MatchChatPanel.tsx
+│   │   │   ├── MatchPredictionsPanel.tsx
+│   │   │   ├── NotificationSettingsBar.tsx
+│   │   │   ├── ProtectedRoute.tsx
+│   │   │   └── WicketAlertOverlay.tsx
+│   │   │
+│   │   ├── constants/
+│   │   │   └── appConfig.ts
+│   │   │
+│   │   ├── context/
+│   │   │   ├── AuthContext.tsx
+│   │   │   ├── NotificationContext.tsx
+│   │   │   └── ThemeContext.tsx
+│   │   │
+│   │   ├── hooks/
+│   │   │   ├── useApiHealth.ts
+│   │   │   └── useMatchWebSocket.ts
+│   │   │
+│   │   ├── layouts/
+│   │   │   └── MainLayout.tsx
+│   │   │
+│   │   ├── pages/                       # Application route pages
+│   │   ├── services/                    # Frontend API services
+│   │   │
+│   │   ├── utils/
+│   │   │   └── wicketSound.ts
+│   │   │
+│   │   ├── App.tsx
+│   │   ├── index.css
+│   │   └── main.tsx
+│   │
+│   ├── index.html
+│   ├── tailwind.config.js
+│   ├── vercel.json
+│   └── vite.config.ts
+│
+├── server/                              # Node.js + Express + TypeScript
+│   ├── src/
+│   │   ├── config/
+│   │   │   ├── database.ts
+│   │   │   ├── env.ts
+│   │   │   └── redis.ts
+│   │   │
+│   │   ├── constants/
+│   │   │   └── httpStatus.ts
+│   │   │
+│   │   ├── controllers/
+│   │   ├── middleware/
+│   │   ├── models/
+│   │   ├── routes/
+│   │   │
+│   │   ├── scripts/
+│   │   │   └── seedAdmin.ts
+│   │   │
+│   │   ├── services/
+│   │   │   ├── ai/
+│   │   │   │   ├── aiRuntime.ts
+│   │   │   │   ├── aiService.ts
+│   │   │   │   ├── askMatchService.ts
+│   │   │   │   ├── commentaryWorker.ts
+│   │   │   │   ├── fallbackCommentary.ts
+│   │   │   │   ├── inningsSummaryService.ts
+│   │   │   │   ├── moderationService.ts
+│   │   │   │   └── usageTracker.ts
+│   │   │   │
+│   │   │   ├── cricketData/
+│   │   │   │   ├── providers/
+│   │   │   │   ├── cricketData.adapter.ts
+│   │   │   │   ├── cricketData.health.ts
+│   │   │   │   ├── cricketData.normalizer.ts
+│   │   │   │   ├── cricketData.quotaManager.ts
+│   │   │   │   ├── cricketData.service.ts
+│   │   │   │   ├── cricketData.types.ts
+│   │   │   │   └── cricketData.validator.ts
+│   │   │   │
+│   │   │   ├── achievementService.ts
+│   │   │   ├── authService.ts
+│   │   │   ├── ballGenerator.ts
+│   │   │   ├── chatService.ts
+│   │   │   ├── cricketEngine.ts
+│   │   │   ├── demoFixture.ts
+│   │   │   ├── leaderboardService.ts
+│   │   │   ├── liveMatchService.ts
+│   │   │   ├── matchEventBus.ts
+│   │   │   ├── matchService.ts
+│   │   │   ├── predictionConfig.ts
+│   │   │   ├── predictionService.ts
+│   │   │   ├── pushService.ts
+│   │   │   ├── redisPubSub.ts
+│   │   │   ├── retentionService.ts
+│   │   │   ├── simulatorService.ts
+│   │   │   └── wicketNotificationService.ts
+│   │   │
+│   │   ├── sockets/
+│   │   │   ├── wsProtocol.ts
+│   │   │   └── wsServer.ts
+│   │   │
+│   │   ├── types/
+│   │   │   └── express.d.ts
+│   │   │
+│   │   ├── utils/
+│   │   ├── app.ts
+│   │   └── server.ts
+│   │
+│   ├── tests/
+│   ├── .env.example
+│   ├── tsconfig.json
+│   └── tsconfig.test.json
+│
+├── shared/
+│   └── types/
+│       └── index.d.ts
+│
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── API_DESIGN.md
+│   ├── DATABASE_DESIGN.md
+│   └── DEVELOPMENT_GUIDE.md
+│
+├── render.yaml
+├── package.json
+├── package-lock.json
+├── README.md
+├── IMPLEMENTATION_STATUS.md
+└── ARCHITECTURE.md
 ```
 
 ### 📂 Folder Responsibilities
@@ -247,6 +350,7 @@ WicketPulse is organised as a monorepo with separate frontend and backend applic
 | `server/src/routes` | API route definitions |
 | `server/src/services` | Business logic and application services |
 | `server/src/services/ai` | AI providers and AI-related features |
+| `server/src/services/cricketData` | External cricket data integration |
 | `server/src/sockets` | WebSocket server and protocol |
 | `shared/types` | Shared TypeScript definitions |
 
@@ -311,7 +415,7 @@ The application applies the selected theme before the first page render to reduc
 
 The backend uses Node.js, Express and TypeScript.
 
-It handles API requests, authentication, match operations, cricket calculations, AI requests and notifications.
+It handles API requests, authentication, match operations, cricket calculations, external cricket data, AI requests and notifications.
 
 ### 🧱 Main Backend Modules
 
@@ -327,13 +431,18 @@ It handles API requests, authentication, match operations, cricket calculations,
 | Chat Service | Match chat and moderation |
 | AI Service | AI provider management |
 | Push Service | Browser push notifications |
+| Cricket Data Service | Fetches and normalizes data from external cricket providers |
+| Cricket Data Adapter | Handles provider integration |
+| Cricket Data Normalizer | Converts provider data into internal models |
+| Cricket Data Quota Manager | Manages provider API usage limits |
+| Retention Service | Handles configured match data retention |
 
 ### 🚀 Server Startup
 
 The startup process is managed by `server.ts`.
 
 1. Connects to MongoDB.
-2. Initialises Redis when configured.
+2. Initializes Redis when configured.
 3. Starts the WebSocket server.
 4. Starts the demo simulator when enabled and the database is connected.
 5. Handles graceful shutdown.
@@ -344,13 +453,14 @@ The startup process is managed by `server.ts`.
 - `server.ts` manages server startup and shutdown.
 - Shared TypeScript definitions are used by the frontend and backend.
 - Zod validates environment variables and request data.
-- Centralised error handling manages application errors.
+- Centralized error handling manages application errors.
+- Cricket data services separate external provider integration from internal application logic.
 
 ---
 
 ## 6. 🗄️ Database Architecture
 
-MongoDB Atlas is the permanent source of truth for application data.
+MongoDB Atlas is the primary source of truth for application data.
 
 Mongoose is used to define schemas, validate data and communicate with MongoDB.
 
@@ -372,17 +482,17 @@ Mongoose is used to define schemas, validate data and communicate with MongoDB.
 
 ```mermaid
 erDiagram
-    USER ||--o{ PREDICTION : "submits"
-    USER ||--o{ CHAT_MESSAGE : "posts"
-    USER ||--o{ USER_ACHIEVEMENT : "earns"
-    USER ||--o{ MATCH : "createdBy (optional)"
-    USER ||--o{ PREDICTION_SETTLEMENT : "settledBy (optional)"
-    MATCH ||--o{ BALL_EVENT : "records (matchId)"
-    MATCH ||--o{ PREDICTION : "receives (matchId)"
-    MATCH ||--o{ PREDICTION_SETTLEMENT : "settled per cycle"
-    MATCH ||--o{ CHAT_MESSAGE : "room (matchId)"
-    MATCH ||--o{ INNINGS_SUMMARY : "summarized per innings"
-    MATCH ||--o{ PUSH_SUBSCRIPTION : "optional matchId filter"
+    USER ||--o{ PREDICTION : submits
+    USER ||--o{ CHAT_MESSAGE : posts
+    USER ||--o{ USER_ACHIEVEMENT : earns
+    USER ||--o{ MATCH : creates
+    USER ||--o{ PREDICTION_SETTLEMENT : settles
+    MATCH ||--o{ BALL_EVENT : records
+    MATCH ||--o{ PREDICTION : receives
+    MATCH ||--o{ PREDICTION_SETTLEMENT : has
+    MATCH ||--o{ CHAT_MESSAGE : contains
+    MATCH ||--o{ INNINGS_SUMMARY : contains
+    MATCH ||--o{ PUSH_SUBSCRIPTION : filters
 ```
 
 ### 🔒 Important Database Rules
@@ -392,6 +502,7 @@ erDiagram
 - Prediction settlements are protected against duplicate processing.
 - Chat messages are linked to users and matches.
 - MongoDB remains the source of truth when Redis is enabled.
+- External cricket data is normalized before being stored in internal match models.
 
 ---
 
@@ -418,6 +529,21 @@ All REST API endpoints are available under the `/api` prefix.
 | PATCH | `/api/matches/:id` | Update a match |
 | DELETE | `/api/matches/:id` | Delete a match |
 | POST | `/api/matches/:id/simulate` | Control the simulator |
+
+### 🌐 Cricket Data Integration
+
+External cricket providers are accessed through the backend Cricket Data Service.
+
+The service is responsible for:
+
+- Fetching available cricket information.
+- Retrieving fixture information.
+- Validating external provider responses.
+- Normalizing provider data.
+- Synchronizing supported fixture information with MongoDB.
+- Managing provider configuration and API usage limits.
+
+**Note:** Exact public REST paths for cricket data should be documented here only after checking the corresponding route definitions in `server/src/routes`. Provider URLs are external API URLs and are not automatically WicketPulse REST endpoints.
 
 ### 🏆 Prediction & Leaderboard APIs
 
@@ -505,40 +631,43 @@ The WebSocket client supports:
 
 ```mermaid
 sequenceDiagram
-    participant C as Client (useMatchWebSocket)
+    participant C as Client
     participant W as WicketPulseWsServer
     participant B as MatchEventBus / Redis
     participant M as MongoDB
 
-    C->>W: Connect /ws?matchId=demo&since=42
-    W->>W: State = REPLAYING, init liveBuffer[]
-    W->>B: Subscribe (ball, chat, commentary, wicket, summary, settled)
-    W->>M: Load match snapshot (clamp if since > match.seq)
-    W-->>C: { type: "connected", match, latestSeq, broadcastMode }
-    W->>M: Query ballevents where seq > 42 ORDER BY seq ASC
-    M-->>W: Missed balls [43, 44]
-    W-->>C: { type: "ball", seq: 43 }, { type: "ball", seq: 44 }
-    Note over B,W: Any live ball arriving now is pushed to liveBuffer[]
-    W->>W: Drain liveBuffer[] (dedupe seq <= lastSentSeq, gap-fill from MongoDB)
-    W-->>C: { type: "replay_complete", sinceSeq: 42, replayedCount, latestSeq }
-    W->>W: State = LIVE (old wicket events are never replayed)
+    C->>W: Connect with matchId and since sequence
+    W->>W: Set state to REPLAYING
+    W->>W: Initialize liveBuffer
+    W->>B: Subscribe to match events
+    W->>M: Load match snapshot
+    W-->>C: Send connected event
+    W->>M: Query missed ball events
+    M-->>W: Return missed events
+    W-->>C: Send missed ball events
+    Note over B,W: Live events are buffered during replay
+    W->>W: Drain buffer and remove duplicates
+    W-->>C: Send replay_complete event
+    W->>W: Set state to LIVE
 ```
 
 ---
 
 ## 9. 🏏 Cricket Engine & Match Simulator
 
-The Cricket Engine contains the main rules used to process cricket deliveries and update match scores.
+The Cricket Engine manages cricket rules, processes deliveries and updates match scores.
+
+WicketPulse also includes a demo simulator and external cricket data integration to support both simulated and real match experiences.
 
 ### 🏏 Cricket Engine Responsibilities
 
-- Calculate runs and extras.
+- Calculate batting runs, extras and total scores.
 - Handle legal and illegal deliveries.
-- Process wickets.
-- Manage strike rotation.
-- Update overs and innings.
+- Process wickets and dismissal types.
+- Manage striker and non-striker rotation.
+- Track overs, innings and ball count.
 - Calculate targets and required run rates.
-- Determine match results.
+- Determine innings completion and match results.
 
 ### 🏐 Supported Delivery Types
 
@@ -557,27 +686,52 @@ The Cricket Engine contains the main rules used to process cricket deliveries an
 - Stumped.
 - Hit Wicket.
 
-### 🔄 Match Simulator
+### 🔄 Demo Match Simulator
 
-The demo simulator generates ball events automatically.
+The demo simulator generates ball events automatically to provide a continuous live match experience without depending on external cricket APIs.
 
 - Runs the `demo` match.
 - Uses a configurable simulation interval.
-- Updates the match through the Cricket Engine.
-- Saves ball events in MongoDB.
+- Processes every delivery through the Cricket Engine.
+- Saves generated ball events in MongoDB.
 - Uses a MongoDB lease lock to prevent multiple simulator instances from controlling the same match.
 - Supports continuous demo match cycles.
 
+**Important:** The demo simulator operates independently of external cricket data providers, so the demo match remains available even when an external API is unavailable.
+
+### 🌐 External Cricket Data Integration
+
+WicketPulse integrates external cricket data providers to fetch real match information and upcoming fixtures.
+
+| Provider | Role |
+|---|---|
+| SportScore | Primary cricket data provider |
+| CricketData / CricAPI | Secondary cricket data provider |
+
+The integration supports:
+
+- Fetching available cricket fixtures and match information.
+- Synchronizing upcoming fixtures with MongoDB.
+- Normalizing external provider data into WicketPulse internal match models.
+- Maintaining match details such as date, time and venue when provided by the source.
+- Preventing duplicate fixture creation.
+- Protecting existing match records during synchronization.
+- Applying provider configuration and API usage limits.
+
+External API availability does not control the independent demo simulator.
+
 ### 💾 Match Update Process
 
+The demo simulator follows this process for every generated delivery:
+
 1. The simulator generates a delivery.
-2. The Cricket Engine calculates the result.
-3. The match state is updated.
-4. The ball event is saved in MongoDB.
+2. The Cricket Engine calculates runs, extras, wickets and the updated match state.
+3. The updated match state is saved in MongoDB.
+4. The ball event is stored in MongoDB.
 5. The event is published through the Match Event Bus.
 6. Connected clients receive the update through WebSocket.
 
-**Important:** Match data is saved before it is broadcast to connected users.
+**Important:** Match data is saved before it is broadcast to connected users. This helps ensure that clients receive updates based on persisted match data.
 
 ---
 
@@ -656,18 +810,19 @@ The AI service manages provider selection, usage limits, failures and fallback r
 
 ```mermaid
 flowchart LR
-    Req["AI Task\n(moderation / commentary / ask / summary)"]
-    Svc["AiService (aiService.ts)"]
-    CB{"Circuit Breaker\n& Quota Check"}
-    Gem["Gemini Primary\nlight: gemini-3.5-flash-lite\nadv: gemini-3.6-flash"]
-    Grq["Groq Backup\nlight: openai/gpt-oss-20b\nadv: openai/gpt-oss-120b"]
-    Fail["Task Fallback\nModeration: 503 Fail-Closed\nCommentary: Deterministic (isAiGenerated: false)\nAsk/Summary: Verified-Stats Fallback"]
+    Req["AI Task"]
+    Svc["AI Service"]
+    CB{"Provider Availability and Quota"}
+    Gem["Gemini - Primary"]
+    Grq["Groq - Backup"]
+    Fail["Configured Feature Fallback"]
 
-    Req --> Svc --> CB
-    CB -->|"CLOSED / HALF_OPEN"| Gem
-    Gem -->|"Error / 404 / 429 / Empty"| Grq
-    CB -->|"OPEN"| Grq
-    Grq -->|"Error / Empty"| Fail
+    Req --> Svc
+    Svc --> CB
+    CB -->|"Available"| Gem
+    CB -->|"Primary unavailable"| Grq
+    Gem -->|"Failure"| Grq
+    Grq -->|"Failure"| Fail
 ```
 
 ### 🔄 AI Processing
@@ -691,7 +846,7 @@ flowchart LR
 - **Chat Moderation:** Checks messages before they are published.
 - **Async Commentary:** Generates commentary in the background.
 - **Ask the Match:** Uses verified match statistics to answer questions.
-- **Innings Summary:** Generates three key highlights for an innings.
+- **Innings Summary:** Generates key highlights for an innings.
 
 ---
 
@@ -712,15 +867,26 @@ WicketPulse includes a notification system that alerts users when a wicket falls
 
 ```mermaid
 flowchart LR
-    Ball["Persisted BallEvent\n(wicket != null)"] --> WNS["wicketNotificationService.ts\nbuildWicketAlertEvent()"]
-    WNS --> Bus["MatchEventBus\n(:wickets channel, eventId dedupe)"]
-    WNS --> Push["PushNotificationService\n(if VAPID configured)"]
-    Bus --> WS["WebSocket LIVE clients\n(never replayed on reconnect)"]
-    WS --> Ctx["NotificationContext\n(eventId dedupe)"]
-    Ctx --> Popup["WicketAlertOverlay\n(6s auto-close + manual close)"]
-    Ctx --> Audio["wicketSound.ts\n(Web Audio API, mute persisted)"]
-    Ctx --> FG["Foreground Notification API\n(if permission granted)"]
-    Push --> SW["Service Worker (sw.js)\nBackground Push"]
+    Ball["Persisted Ball Event"]
+    WNS["Wicket Notification Service"]
+    Bus["Match Event Bus"]
+    Push["Push Notification Service"]
+    WS["WebSocket Clients"]
+    Ctx["Notification Context"]
+    Popup["Wicket Alert Overlay"]
+    Audio["Wicket Sound"]
+    FG["Foreground Notification"]
+    SW["Service Worker"]
+
+    Ball --> WNS
+    WNS --> Bus
+    WNS --> Push
+    Bus --> WS
+    WS --> Ctx
+    Ctx --> Popup
+    Ctx --> Audio
+    Ctx --> FG
+    Push --> SW
 ```
 
 ### ⚡ Notification Behaviour
@@ -773,7 +939,7 @@ If Redis is not configured or becomes unavailable:
 - MongoDB remains the source of truth.
 - Leaderboard data can be read directly from MongoDB.
 
-**Note:** Innings summary and prediction settlement events currently use local in-process WebSocket listeners rather than dedicated Redis channels.
+**Note:** Innings summary and prediction settlement events use local in-process WebSocket listeners rather than dedicated Redis channels.
 
 ---
 
@@ -818,15 +984,19 @@ Examples:
 - `REDIS_URL`
 - `GEMINI_API_KEY`
 - `GROQ_API_KEY`
+- `SPORTSCORE_API_KEY`
+- `CRICKETDATA_API_KEY`
 - `VAPID_PRIVATE_KEY`
 
 The frontend should only use the required public `VITE_*` variables.
+
+Never expose backend credentials in frontend code or commit them to GitHub.
 
 ---
 
 ## 15. 🛡️ Error Handling & Recovery
 
-WicketPulse uses centralised error handling to manage API and application errors.
+WicketPulse uses centralized error handling to manage API and application errors.
 
 ### ⚠️ Error Handling
 
@@ -843,6 +1013,7 @@ WicketPulse uses centralised error handling to manage API and application errors
 | MongoDB unavailable | Readiness endpoint returns an error |
 | Redis unavailable | Local broadcasting is used |
 | AI provider unavailable | Configured fallback behaviour is used |
+| External cricket API unavailable | Demo simulator remains independent |
 | Web Push not configured | In-app and foreground alerts remain available |
 | WebSocket disconnected | Client attempts reconnection |
 
@@ -857,7 +1028,7 @@ WicketPulse uses centralised error handling to manage API and application errors
 
 ## 16. 🚀 Deployment & Environment Setup
 
-WicketPulse is prepared for deployment using Vercel and Render.
+WicketPulse is deployed using Vercel for the frontend and Render for the backend.
 
 ### ☁️ Deployment Components
 
@@ -866,15 +1037,17 @@ WicketPulse is prepared for deployment using Vercel and Render.
 | Frontend | Vercel | `client/vercel.json` |
 | Backend API & WebSocket | Render | `render.yaml` |
 | Database | MongoDB Atlas | `MONGODB_URI` |
-| Cache | Redis | `REDIS_URL` |
+| Cache & Pub/Sub | Redis | `REDIS_URL` |
 | Primary AI | Google Gemini | `GEMINI_API_KEY` |
 | Backup AI | Groq | `GROQ_API_KEY` |
-
-
+| Primary Cricket Data | SportScore | `SPORTSCORE_API_KEY` |
+| Secondary Cricket Data | CricketData / CricAPI | `CRICKETDATA_API_KEY` |
 
 ### ⚙️ Backend Environment Variables
 
-Create a `server/.env` file.
+Create a `server/.env` file for local development.
+
+Use your actual values locally. Never commit this file or real credentials to GitHub.
 
 ```env
 # ==========================================
@@ -891,7 +1064,7 @@ CLIENT_URL=http://localhost:5173
 # DATABASE CONFIGURATION
 # ==========================================
 
-MONGODB_URI=YOUR_NEW_MONGODB_CONNECTION_STRING
+MONGODB_URI=YOUR_MONGODB_CONNECTION_STRING
 
 REDIS_URL=YOUR_REDIS_CONNECTION_STRING
 
@@ -900,7 +1073,7 @@ REDIS_URL=YOUR_REDIS_CONNECTION_STRING
 # AUTHENTICATION
 # ==========================================
 
-JWT_SECRET=YOUR_NEW_STRONG_JWT_SECRET
+JWT_SECRET=YOUR_STRONG_JWT_SECRET
 JWT_EXPIRES_IN=7d
 
 
@@ -922,11 +1095,27 @@ AI_COMMENTARY_CONCURRENCY=
 
 
 # ==========================================
+# EXTERNAL CRICKET DATA PROVIDERS
+# ==========================================
+
+# Primary Cricket Data Provider
+SPORTSCORE_API_KEY=
+SPORTSCORE_BASE_URL=https://sportscore.com
+
+# Secondary Cricket Data Provider
+CRICKETDATA_API_KEY=
+CRICKETDATA_BASE_URL=https://api.cricapi.com/v1
+
+# Cricket Data Synchronization
+CRICKET_SYNC_ENABLED=true
+
+
+# ==========================================
 # WEB PUSH NOTIFICATIONS
 # ==========================================
 
-VAPID_PUBLIC_KEY=YOUR_VAPID_PUBLIC_KEY
-VAPID_PRIVATE_KEY=YOUR_NEW_VAPID_PRIVATE_KEY
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
 VAPID_SUBJECT=mailto:YOUR_EMAIL_ADDRESS
 
 
@@ -934,9 +1123,9 @@ VAPID_SUBJECT=mailto:YOUR_EMAIL_ADDRESS
 # ADMIN ACCOUNT
 # ==========================================
 
-ADMIN_NAME=YOUR_ADMIN_NAME
-ADMIN_EMAIL=YOUR_ADMIN_EMAIL
-ADMIN_PASSWORD=YOUR_NEW_ADMIN_PASSWORD
+ADMIN_NAME=
+ADMIN_EMAIL=
+ADMIN_PASSWORD=
 
 
 # ==========================================
@@ -949,36 +1138,55 @@ SIM_INTERVAL_MS=3000
 DEMO_SIM_AUTOSTART=true
 
 
+# ==========================================
+# COMPLETED MATCH DATA RETENTION
+# ==========================================
+
+MATCH_RETENTION_ENABLED=false
+MATCH_RETENTION_DAYS=30
+MATCH_RETENTION_DRY_RUN=true
 ```
+
+**Note:** Keep the environment variable names and values consistent with `server/src/config/env.ts` and `server/.env.example`. Optional variables should only be added to the actual environment when supported by the application configuration.
 
 ### 💻 Frontend Environment Variables
 
-Create a `client/.env` file.
+Create a `client/.env` file for local development.
 
 ```env
 VITE_API_URL=http://localhost:5000/api
 VITE_WS_URL=ws://localhost:5000/ws
 ```
 
+For production, configure the frontend environment variables in Vercel:
+
+```env
+VITE_API_URL=https://wicketpulse.onrender.com/api
+VITE_WS_URL=wss://wicketpulse.onrender.com/ws
+```
+
 ### 📌 Deployment Notes
 
-- The frontend is prepared for Vercel.
-- The backend is prepared for Render.
+- The frontend is deployed on Vercel.
+- The backend is deployed on Render.
 - MongoDB Atlas must be accessible from the deployed backend.
-- The backend should be built from the repository root so shared TypeScript definitions are available.
+- Redis should be configured when Redis-based caching and Pub/Sub are required.
+- The backend should be built from the repository root when shared TypeScript definitions require root-level resolution.
 - Production WebSocket connections must use `wss://`.
-- External services must be configured before their related features can work in production.
+- Production CORS configuration must allow the deployed frontend origin.
+- External cricket providers must be configured before their related features can work.
+- AI provider keys must be configured on the backend.
+- VAPID credentials must be configured for background Web Push notifications.
 - Never commit real API keys or private credentials to GitHub.
 
 ---
 
 ## 🏁 Conclusion
 
-WicketPulse combines live cricket scoring, real-time communication, AI-powered features and fan engagement in one platform.
+WicketPulse combines live cricket scoring, external cricket data integration, real-time communication, AI-powered features and fan engagement in one platform.
 
-Its modular architecture keeps the frontend, backend, database, cricket engine, AI services and notification system organised and maintainable.
+Its modular architecture keeps the frontend, backend, database, cricket engine, AI services, notification system and external data providers organized and maintainable.
 
-The platform is designed to provide reliable live match updates while allowing future improvements and external cricket data integration.
+The platform supports real cricket data alongside an independent demo simulator, providing flexibility when external cricket APIs are unavailable.
 
 > **WicketPulse — Every Ball. Every Moment. Every Pulse.**
-
