@@ -160,7 +160,7 @@ Fans can participate in match predictions, track their performance and compare r
 
 ### 💬 6. Fan Community
 
-The fan chat feature enables users to interact and discuss matches in real time.
+AI-moderated real-time chat that blocks vulgar and abusive messages, keeping fan discussions safe and respectful.
 
 **Real-Time Fan Chat**
 ![Fan Chat](Screenshots/Fan_Chat.png)
