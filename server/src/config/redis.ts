@@ -6,6 +6,7 @@ export const REDIS_CHAT_SUFFIX = ':chat';
 export const REDIS_COMMENTARY_SUFFIX = ':commentary';
 export const REDIS_WICKET_SUFFIX = ':wickets';
 export const REDIS_CRICKET_SYNC_LOCK_KEY = 'wicketpulse:lock:cricket_sync';
+export const REDIS_CRICKET_FIXTURES_LOCK_KEY = 'wicketpulse:lock:cricket_fixtures_sync';
 export const REDIS_SPORTSCORE_CACHE_PREFIX = 'wicketpulse:cricket:sportscore:';
 export const REDIS_CRICKETDATA_CACHE_PREFIX = 'wicketpulse:cricket:cricketdata:';
 

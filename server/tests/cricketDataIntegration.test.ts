@@ -21,7 +21,10 @@ import { stepMatchSimulation } from '../src/services/liveMatchService.js';
 import { matchEventBus } from '../src/services/matchEventBus.js';
 import { simulatorManager } from '../src/services/simulatorService.js';
 import { WicketPulseWsServer } from '../src/sockets/wsServer.js';
-import { runCricketSyncCycle } from '../src/workers/cricketSync.worker.js';
+import {
+  runCricketSyncCycle,
+  runSportScoreFixturesSyncCycle
+} from '../src/workers/cricketSync.worker.js';
 
 const testEnv = loadEnv({
   NODE_ENV: 'test',
@@ -909,5 +912,132 @@ describe('Real Cricket Data Integration (SportScore + CricketData)', () => {
     expect(started.running).toBe(true);
     const paused = await simulatorManager.pause(DEMO_MATCH_ID);
     expect(paused.running).toBe(false);
+  });
+
+  it('syncs SportScore UPCOMING fixtures into MongoDB without calling CricketData, prevents duplicates, and protects LIVE/COMPLETED matches', async () => {
+    const quota = new CricketDataQuotaManager();
+    const health = new CricketDataHealthMonitor();
+    let cricketDataCalls = 0;
+
+    const ssProvider = new SportScoreProvider({
+      baseUrl: 'https://sportscore.test',
+      quotaManager: quota,
+      healthMonitor: health,
+      maxRetries: 0,
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            sport: 'cricket',
+            date: '2026-12-27',
+            matches: [
+              {
+                home: 'India',
+                away: 'Sri Lanka',
+                status: 'upcoming',
+                status_text: 'Not started',
+                time: '2026-12-27T13:30:00+00:00',
+                competition: 'India vs Sri Lanka T20I',
+                url: '/cricket/match/india-vs-sri-lanka/',
+                home_slug: 'india',
+                away_slug: 'sri-lanka'
+              },
+              {
+                home: 'Australia',
+                away: 'New Zealand',
+                status: 'upcoming',
+                status_text: 'Not started',
+                time: '2026-12-25T23:30:00+00:00',
+                competition: 'Test Series Australia vs New Zealand',
+                url: '/cricket/match/australia-vs-new-zealand/',
+                home_slug: 'australia',
+                away_slug: 'new-zealand'
+              },
+              {
+                home: 'Old A',
+                away: 'Old B',
+                status: 'finished',
+                status_text: 'Finished',
+                time: '2026-12-27T02:00:00+00:00',
+                url: '/cricket/match/old-a-vs-old-b/',
+                home_slug: 'old-a',
+                away_slug: 'old-b'
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+    });
+
+    const cdProvider = new CricketDataOrgProvider({
+      baseUrl: 'https://api.cricapi.test/v1',
+      apiKey: 'fake-key',
+      quotaManager: quota,
+      healthMonitor: health,
+      maxRetries: 0,
+      fetchImpl: async () => {
+        cricketDataCalls += 1;
+        return new Response(JSON.stringify(sampleCricketDataEnvelope([])), { status: 200 });
+      }
+    });
+
+    const service = new CricketDataService({
+      sportScoreProvider: ssProvider,
+      cricketDataProvider: cdProvider,
+      quotaManager: quota,
+      healthMonitor: health
+    });
+
+    // Seed an existing LIVE match with same providerMatchId as the 2nd fixture -> MUST NOT be overwritten
+    await service.upsertExternalMatch({
+      provider: 'sportscore',
+      providerMatchId: 'australia-vs-new-zealand-2026-12-25',
+      title: 'Australia vs New Zealand',
+      format: 'TEST',
+      oversLimit: null,
+      status: 'LIVE',
+      venue: '',
+      startTime: new Date('2026-12-25T23:30:00Z'),
+      seriesName: 'Test Series Australia vs New Zealand',
+      teams: [
+        { code: 'AUS', name: 'Australia', players: [] },
+        { code: 'NZ', name: 'New Zealand', players: [] }
+      ],
+      innings: [{ number: 1, battingCode: 'AUS', bowlingCode: 'NZ', runs: 81, wickets: 3, legalBalls: 174, overs: '29.0', runRate: 2.79 }],
+      currentInnings: 1,
+      resultText: null,
+      dataUpdatedAt: null,
+      coverage: { liveScores: true, fixtures: true, scorecard: true, ballByBall: false, teams: true, players: false, series: true },
+      attribution: { label: 'Powered by SportScore', url: 'https://sportscore.com' },
+      deliveries: []
+    });
+
+    const cycle1 = await runSportScoreFixturesSyncCycle(service);
+    expect(cycle1.executed).toBe(true);
+    expect(cycle1.fetched).toBe(3);
+    expect(cycle1.upcomingNormalized).toBe(2);
+    expect(cycle1.inserted).toBe(1);
+    expect(cycle1.skipped).toBe(1);
+    expect(cricketDataCalls).toBe(0);
+
+    // Existing LIVE match stays LIVE with its runs intact
+    const protectedLive = await MatchModel.findById('ss-australia-vs-new-zealand-2026-12-25').lean();
+    expect(protectedLive?.status).toBe('LIVE');
+    expect(protectedLive?.innings[0]?.runs).toBe(81);
+
+    // Re-running sync updates existing UPCOMING record instead of duplicating
+    quota.reset();
+    const cycle2 = await runSportScoreFixturesSyncCycle(service);
+    expect(cycle2.inserted).toBe(0);
+    expect(cycle2.updated).toBe(1);
+    expect(cycle2.skipped).toBe(1);
+    expect(await MatchModel.countDocuments({ status: 'UPCOMING' })).toBe(1);
+
+    // GET /api/matches returns the persisted UPCOMING match
+    const apiRes = await request(baseUrl).get('/api/matches?status=UPCOMING');
+    expect(apiRes.status).toBe(200);
+    expect(apiRes.body.matches).toHaveLength(1);
+    expect(apiRes.body.matches[0].title).toBe('India vs Sri Lanka');
+    expect(apiRes.body.matches[0].attribution?.label).toBe('Powered by SportScore');
+    expect(cricketDataCalls).toBe(0);
   });
 });

@@ -334,6 +334,136 @@ export class CricketDataService {
     }
   }
 
+  /**
+   * Dedicated SportScore-only upcoming fixtures sync.
+   * - Never calls CricketData (preserves daily free-tier budget strictly for enrichment/fallback).
+   * - Persists only valid UPCOMING fixtures using stable `{ provider, providerMatchId }` keys.
+   * - Never overwrites existing LIVE, INNINGS_BREAK, or COMPLETED match records.
+   */
+  public async syncSportScoreFixtures(offset = 0): Promise<{
+    fetched: number;
+    upcomingNormalized: number;
+    inserted: number;
+    updated: number;
+    skipped: number;
+  }> {
+    const fixtures = await this.sportScore.getFixtures(offset);
+    const upcoming = fixtures.filter((f) => f.status === 'UPCOMING');
+    let inserted = 0;
+    let updated = 0;
+    let skipped = 0;
+
+    for (const fixture of upcoming) {
+      const internalId = buildInternalRealMatchId('sportscore', fixture.providerMatchId);
+      if (internalId === DEMO_MATCH_ID) {
+        skipped += 1;
+        continue;
+      }
+
+      const existing = await MatchModel.findOne({
+        provider: 'sportscore',
+        providerMatchId: fixture.providerMatchId
+      })
+        .select('_id status dataUpdatedAt')
+        .lean();
+
+      if (
+        existing &&
+        (existing.status === 'LIVE' ||
+          existing.status === 'INNINGS_BREAK' ||
+          existing.status === 'COMPLETED')
+      ) {
+        skipped += 1;
+        continue;
+      }
+
+      const incomingUpdatedAt = fixture.dataUpdatedAt ? new Date(fixture.dataUpdatedAt) : null;
+      if (
+        existing?.dataUpdatedAt &&
+        incomingUpdatedAt &&
+        incomingUpdatedAt.getTime() < new Date(existing.dataUpdatedAt).getTime()
+      ) {
+        skipped += 1;
+        continue;
+      }
+
+      const startTime = fixture.startTime ? new Date(fixture.startTime) : null;
+      const now = new Date();
+      const oversLimit =
+        fixture.format === 'TEST'
+          ? null
+          : fixture.format === 'T10'
+            ? 10
+            : fixture.format === 'T5'
+              ? 5
+              : fixture.format === 'ODI'
+                ? 50
+                : 20;
+
+      await MatchModel.findOneAndUpdate(
+        existing
+          ? { _id: existing._id }
+          : { provider: 'sportscore', providerMatchId: fixture.providerMatchId },
+        {
+          $set: {
+            title: fixture.title,
+            format: fixture.format,
+            oversLimit,
+            status: 'UPCOMING',
+            venue: fixture.venue,
+            startTime,
+            isDemo: false,
+            sourceType: 'REAL_API',
+            provider: 'sportscore',
+            providerMatchId: fixture.providerMatchId,
+            lastSyncedAt: now,
+            ...(incomingUpdatedAt ? { dataUpdatedAt: incomingUpdatedAt } : {}),
+            sourceStatus: 'ok',
+            seriesName: fixture.seriesName,
+            teams: fixture.teams,
+            coverage: {
+              liveScores: true,
+              fixtures: true,
+              scorecard: false,
+              ballByBall: false,
+              teams: true,
+              players: false,
+              series: Boolean(fixture.seriesName)
+            },
+            attribution: fixture.attribution ?? {
+              label: 'Powered by SportScore',
+              url: 'https://sportscore.com'
+            }
+          },
+          $setOnInsert: {
+            _id: internalId,
+            innings: [],
+            currentInnings: 1,
+            resultText: null,
+            cycle: 1,
+            seq: 0,
+            version: 0
+          }
+        },
+        { upsert: true, new: true }
+      );
+
+      if (existing) {
+        updated += 1;
+      } else {
+        inserted += 1;
+      }
+    }
+
+    return {
+      fetched: fixtures.length,
+      upcomingNormalized: upcoming.length,
+      inserted,
+      updated,
+      skipped
+    };
+  }
+
   public async getMatchById(internalOrProviderId: string): Promise<Match | null> {
     const existing = await MatchModel.findById(internalOrProviderId);
     if (existing) {
