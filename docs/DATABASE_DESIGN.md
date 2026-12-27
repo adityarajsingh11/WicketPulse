@@ -1,139 +1,150 @@
-# Database Design — WicketPulse
 
-> MongoDB Atlas (Mongoose 8). Phases 2–3 implement `User`, `Match` (with scorecard & simulator lease fields), and `BallEvent` models with explicit indexes; Phases 4–6 collections remain planned.
-
-## Design Principles
-1. **String `_id` for matches** so the mandatory `"demo"` match ID works cleanly without Mongoose `ObjectId` cast errors.
-2. **Separate `ball_events` collection** rather than embedding an unbounded array inside `matches` (protects Atlas M0 document size and performance).
-3. **Monotonic `seq` per match** that never resets across `"demo"` 5-over cycles, keeping `?since=<seq>` replay always consistent.
-4. **Database-enforced invariants** using unique compound indexes for duplicate prediction prevention, idempotent over settlement, and ball sequence uniqueness.
-
-## Implemented Collections (Phases 2–5)
-
-| Collection | `_id` | Key Fields | Indexes |
-|---|---|---|---|
-| `users` | `ObjectId` | `name` (2–80), `email` (lowercase, trimmed), `passwordHash` (`select: false`, bcrypt), `role` (`"fan" \| "admin"`, default `"fan"`), `createdAt`, `updatedAt` | **Unique** `{ email: 1 }` |
-| `matches` | `String` (`"demo"`, slug, etc.) | `title`, `format` (`T5\|T20\|ODI\|CUSTOM`), `oversLimit` (1–50), `status`, `venue`, `startTime`, `predictionDeadline`, `isDemo`, `cycle`, `teams[2]`, `toss`, `currentInnings` (1\|2), `innings[]`, `seq`, `version`, `resultText`, `simulator`, `createdBy`, timestamps | `{ status: 1 }`; `{ status: 1, startTime: -1 }` |
-| `ball_events` | `ObjectId` | `matchId`, `seq`, `cycle`, `innings`, `over` (1-based), `ballInOver`, `isLegalDelivery`, `runsBat`, `runsExtra`, `extraType`, `runsTotal`, `wicket`, `score`, `batter`, `bowler`, `commentary`, `commentaryStatus`, `commentarySource`, `isAiGenerated`, `ts` | **Unique** `{ matchId: 1, seq: 1 }`; `{ matchId: 1, cycle: 1, innings: 1, over: 1, seq: 1 }` |
-| `predictions` | `ObjectId` | `matchId`, `cycle`, `isDemo`, `userId`, `userName`, `type` (`MATCH_WINNER\|TOSS_WINNER\|FIRST_INNINGS_SCORE`), `value`, `status` (`PENDING\|WON\|LOST\|VOID`), `pointsAwarded`, `actualValue`, `settledAt`, timestamps | **Unique** `{ matchId: 1, userId: 1, type: 1, cycle: 1 }`; `{ matchId: 1, cycle: 1, status: 1 }`; `{ userId: 1, createdAt: -1 }`; `{ status: 1, settledAt: -1 }` |
-| `prediction_settlements` | `ObjectId` | `matchId`, `cycle`, `isDemo`, `outcome` (`NORMAL\|TIE\|ABANDONED\|NO_RESULT`), `verified`, `source` (`official\|simulator`), `winnerCode`, `tossWinnerCode`, `firstInningsScore`, counts, `totalPointsAwarded`, `settledBy`, `settledAt` | **Unique** `{ matchId: 1, cycle: 1 }` |
-| `chat_messages` | `ObjectId` | `matchId`, `userId`, `userName`, `role`, `text` (max 300), `clientMessageId`, `createdAt` | `{ matchId: 1, createdAt: -1 }`; Partial unique `{ matchId: 1, userId: 1, clientMessageId: 1 }` |
-| `user_achievements` | `ObjectId` | `userId`, `code`, `title`, `description`, `awardedAt` | **Unique** `{ userId: 1, code: 1 }` |
-
-**Admin Provisioning:** Public signup (`POST /api/auth/signup`) always writes `role: "fan"`. Admins are provisioned exclusively via the trusted script `npm --prefix server run seed:admin` using `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` from `server/.env`.
-
-## Planned Collections (Phases 4–6)
-
-| Collection | `_id` | Key Fields | Indexes |
-|---|---|---|---|
-| `predictions` | `ObjectId` | `matchId`, `cycle`, `innings`, `over` (1-based), `userId`, `userName`, `bucket` (`"0-5" \| "6-10" \| "11+"`), `actualRuns`, `actualBucket`, `pointsAwarded` (`0 \| 3 \| 10`), `outcome`, `settledAt`, `createdAt` | Unique `{ matchId: 1, cycle: 1, innings: 1, over: 1, userId: 1 }` |
-| `over_settlements` | `ObjectId` | `matchId`, `cycle`, `innings`, `over`, `actualRuns`, `actualBucket`, `settledAt` | Unique `{ matchId: 1, cycle: 1, innings: 1, over: 1 }` |
-| `leaderboard_entries` | `ObjectId` | `matchId`, `userId`, `userName`, `points`, `exactCount`, `adjacentCount`, `totalPredictions`, `updatedAt` | Unique `{ matchId: 1, userId: 1 }`; Sort `{ matchId: 1, points: -1, exactCount: -1, updatedAt: 1 }` |
-| `chat_messages` | `ObjectId` | `matchId`, `userId`, `userName`, `role`, `message` (mapped from `{ text }`), `moderationProvider` (`gemini \| groq`), `createdAt` | `{ matchId: 1, createdAt: -1 }`; optional TTL (30d) |
-| `ai_cache` | `ObjectId` | `cacheKey`, `kind`, `response`, `provider`, `expiresAt` | Unique `{ cacheKey: 1 }`; TTL `{ expiresAt: 1 }, expireAfterSeconds: 0` |
 # 🗄️ Database Design — WicketPulse
 
-This document describes the database structure, collections, fields, indexes and data integrity rules used by WicketPulse.
+This document describes the database architecture, collections, document structures, indexes, data integrity rules, real cricket data integration and data retention strategy used by WicketPulse.
 
 **Database:** MongoDB Atlas  
-**ODM:** Mongoose 8
+**ODM:** Mongoose 8  
+**Cache & Pub/Sub:** Redis
 
-The database design supports user authentication, cricket match management, ball-by-ball events, predictions, leaderboards and fan interactions.
-
-> **Implementation Status:** The `User`, `Match` and `BallEvent` models were implemented during Phases 2–3. Additional collections and features are documented according to their implementation status below.
-
----
-
-## 📑 Table of Contents
-
-1. [Design Principles](#1-design-principles)
-2. [Implemented Collections](#2-implemented-collections)
-3. [Admin Provisioning](#3-admin-provisioning)
-4. [Planned Collections](#4-planned-collections)
-5. [Indexing Strategy](#5-indexing-strategy)
+WicketPulse uses MongoDB as its primary persistent database for user accounts, cricket matches, ball-by-ball events, predictions, settlements, chat messages and achievements.
 
 ---
 
-## 1. Design Principles
+## 📖 Table of Contents
 
-WicketPulse follows these database design principles to maintain data consistency, performance and reliable real-time match updates.
+- [🗑️ Data Retention Policy](#️-data-retention-policy)
+- [🏗️ Design Principles](#️-design-principles)
+- [📦 Implemented Collections](#-implemented-collections)
+- [👤 Admin Provisioning](#-admin-provisioning)
+- [🌐 Real Cricket Data Integration](#-real-cricket-data-integration)
+- [📋 Planned Collections](#-planned-collections)
+- [📊 Indexing Strategy](#-indexing-strategy)
+- [🏏 Database Design Summary](#-database-design-summary)
 
-### 1.1 String-Based Match IDs
+---
+
+## 🗑️ Data Retention Policy
+
+WicketPulse supports configurable data retention to prevent unnecessary long-term storage of old match-related data.
+
+### Retention Configuration
+
+The following environment variables control the retention behaviour:
+
+```env
+MATCH_RETENTION_ENABLED=false
+MATCH_RETENTION_DAYS=30
+MATCH_RETENTION_DRY_RUN=true
+```
+
+| Variable | Description |
+|---|---|
+| `MATCH_RETENTION_ENABLED` | Enables or disables the retention process |
+| `MATCH_RETENTION_DAYS` | Retention period in days |
+| `MATCH_RETENTION_DRY_RUN` | Runs the cleanup in simulation mode without performing deletion |
+
+### Retention Behaviour
+
+- The configured retention period is 30 days.
+- Retention is disabled by default.
+- Dry-run mode is enabled by default.
+- Actual deletion requires retention to be enabled and dry-run mode to be disabled.
+- Records are eligible for cleanup according to the conditions implemented in the retention service.
+- MongoDB TTL indexes, where configured, handle expiration independently through MongoDB's TTL cleanup process.
+
+**Important:** Setting the retention period to 30 days does not automatically delete every database record. Only the collections and records covered by the implemented retention logic or configured TTL indexes are affected.
+
+---
+
+## 🏗️ Design Principles
+
+WicketPulse follows these database design principles to maintain consistency, reliability and performance.
+
+### 1. String-Based Match IDs
 
 Match documents use a string `_id` instead of MongoDB's default `ObjectId`.
 
-**Why?**
+**Benefits:**
 
 - Supports the mandatory `"demo"` match ID directly.
 - Allows readable match identifiers and slugs.
 - Avoids Mongoose `ObjectId` casting errors for string-based match IDs.
 
-### 1.2 Separate Ball Events Collection
+### 2. Separate Ball Events Collection
 
 Ball events are stored in a dedicated `ball_events` collection instead of embedding an unlimited array inside match documents.
 
 **Benefits:**
 
 - Prevents unbounded growth of match documents.
-- Protects against MongoDB Atlas M0 document-size limitations.
-- Improves query performance for ball-by-ball history.
-- Makes event retrieval and sequence-based replay easier.
+- Protects against MongoDB document-size limitations.
+- Improves ball-by-ball history retrieval.
+- Supports sequence-based event replay.
 
-### 1.3 Monotonic Sequence Numbers
+### 3. Monotonic Sequence Numbers
 
 Every ball event has a monotonically increasing `seq` value within its match.
 
-**Important behaviour:**
+**Important Behaviour:**
 
-- Sequence numbers never reset between `"demo"` match cycles.
-- Each new ball receives a higher sequence number.
+- Sequence numbers do not reset between demo match cycles.
+- Each new event receives a higher sequence number.
 - Clients can request missed events using `?since=<seq>`.
-- This keeps WebSocket replay consistent across demo cycles.
+- Supports consistent WebSocket event replay.
 
-### 1.4 Database-Enforced Data Integrity
+### 4. Database-Enforced Data Integrity
 
-Unique compound indexes are used to prevent duplicate records and maintain important database invariants.
+Unique compound indexes help prevent duplicate records and maintain database consistency.
 
 These include:
 
 - Duplicate prediction prevention.
 - Idempotent prediction settlement.
 - Unique ball sequence numbers within a match.
-- Duplicate user achievement prevention.
+- Duplicate achievement prevention.
+- Unique external provider match identification.
+
+### 5. Real and Demo Match Isolation
+
+WicketPulse maintains a distinction between real API matches and simulator-based demo matches.
+
+- Real matches use verified external cricket data.
+- Demo matches use the internal cricket simulator.
+- Real match data is not generated by the demo simulator.
+- External API failures must not stop the demo simulator.
 
 ---
 
-## 2. Implemented Collections
+## 📦 Implemented Collections
 
-The following collections are documented as implemented in Phases 2–5.
+The following collections are documented as implemented in the existing database design.
 
-### 2.1 Collection Overview
+### Collection Overview
 
 | Collection | `_id` Type | Primary Purpose |
 |---|---|---|
-| `users` | `ObjectId` | User accounts and authentication |
-| `matches` | `String` | Match information, scorecards and simulator state |
-| `ball_events` | `ObjectId` | Ball-by-ball match events |
-| `predictions` | `ObjectId` | User match predictions |
-| `prediction_settlements` | `ObjectId` | Verified prediction settlement records |
-| `chat_messages` | `ObjectId` | Match chat messages |
-| `user_achievements` | `ObjectId` | User achievements |
+| `users` | ObjectId | User accounts and authentication |
+| `matches` | String | Match information, scorecards and simulator state |
+| `ball_events` | ObjectId | Ball-by-ball match events |
+| `predictions` | ObjectId | User match predictions |
+| `prediction_settlements` | ObjectId | Prediction settlement records |
+| `chat_messages` | ObjectId | Match chat messages |
+| `user_achievements` | ObjectId | User achievements |
 
-### 2.2 Users Collection
+### 1. Users Collection
 
 **Collection:** `users`
 
 **Purpose:** Stores registered user accounts and authentication information.
 
-**Document Structure:**
-
 | Field | Type / Rules | Description |
 |---|---|---|
-| `_id` | `ObjectId` | Unique user identifier |
-| `name` | String, 2–80 characters | User's display name |
-| `email` | String, lowercase and trimmed | User's email address |
+| `_id` | ObjectId | Unique user identifier |
+| `name` | String, 2–80 characters | User display name |
+| `email` | String, lowercase and trimmed | User email address |
 | `passwordHash` | String, `select: false` | Bcrypt-hashed password |
-| `role` | `"fan" \| "admin"` | User role; defaults to `"fan"` |
+| `role` | `fan \| admin` | User role; defaults to `fan` |
 | `createdAt` | Date | Account creation timestamp |
 | `updatedAt` | Date | Last account update timestamp |
 
@@ -143,15 +154,13 @@ The following collections are documented as implemented in Phases 2–5.
 |---|---|---|
 | `{ email: 1 }` | Unique | Prevents duplicate email addresses |
 
-**Important:** The password is stored as a hash, not as plain text. The `passwordHash` field is excluded from normal Mongoose query results using `select: false`.
+The password is stored as a hash, not as plain text. The `passwordHash` field is excluded from normal Mongoose query results using `select: false`.
 
-### 2.3 Matches Collection
+### 2. Matches Collection
 
 **Collection:** `matches`
 
-**Purpose:** Stores match information, team details, scorecards, innings data and simulator state.
-
-**Document Structure:**
+**Purpose:** Stores match information, team details, scorecards, innings data, simulator state and external provider identification.
 
 | Field | Type / Rules | Description |
 |---|---|---|
@@ -164,7 +173,11 @@ The following collections are documented as implemented in Phases 2–5.
 | `startTime` | Date | Scheduled start time |
 | `predictionDeadline` | Date | Prediction deadline |
 | `isDemo` | Boolean | Indicates whether the match is a demo |
-| `cycle` | Number | Current demo or match cycle |
+| `sourceType` | String | Match data source, such as `SIMULATOR` or `REAL_API` |
+| `provider` | String | External cricket data provider |
+| `providerMatchId` | String | Match identifier assigned by the external provider |
+| `dataUpdatedAt` | Date | Timestamp of the latest synchronized provider data |
+| `cycle` | Number | Current match or demo cycle |
 | `teams` | Array of 2 teams | Participating teams |
 | `toss` | Object | Toss information |
 | `currentInnings` | `1 \| 2` | Currently active innings |
@@ -182,18 +195,19 @@ The following collections are documented as implemented in Phases 2–5.
 |---|---|
 | `{ status: 1 }` | Filters matches by status |
 | `{ status: 1, startTime: -1 }` | Supports status-based match queries and start-time sorting |
+| `{ provider: 1, providerMatchId: 1 }` | Partial unique index for external provider match identification |
 
-### 2.4 Ball Events Collection
+The provider match index helps prevent duplicate records for the same external match.
+
+### 3. Ball Events Collection
 
 **Collection:** `ball_events`
 
 **Purpose:** Stores individual delivery events separately from match documents.
 
-**Document Structure:**
-
 | Field | Type / Rules | Description |
 |---|---|---|
-| `_id` | `ObjectId` | Unique ball event identifier |
+| `_id` | ObjectId | Unique ball event identifier |
 | `matchId` | String | Associated match ID |
 | `seq` | Number | Monotonically increasing event sequence |
 | `cycle` | Number | Match cycle |
@@ -222,17 +236,15 @@ The following collections are documented as implemented in Phases 2–5.
 | `{ matchId: 1, seq: 1 }` | Unique | Prevents duplicate sequence numbers within a match |
 | `{ matchId: 1, cycle: 1, innings: 1, over: 1, seq: 1 }` | Compound | Supports match, cycle, innings and over-based event queries |
 
-### 2.5 Predictions Collection
+### 4. Predictions Collection
 
 **Collection:** `predictions`
 
 **Purpose:** Stores user predictions for match outcomes.
 
-**Document Structure:**
-
 | Field | Type / Rules | Description |
 |---|---|---|
-| `_id` | `ObjectId` | Unique prediction identifier |
+| `_id` | ObjectId | Unique prediction identifier |
 | `matchId` | String | Associated match ID |
 | `cycle` | Number | Match cycle |
 | `isDemo` | Boolean | Indicates demo match prediction |
@@ -255,17 +267,15 @@ The following collections are documented as implemented in Phases 2–5.
 | `{ userId: 1, createdAt: -1 }` | Compound | Retrieves a user's recent predictions |
 | `{ status: 1, settledAt: -1 }` | Compound | Supports settlement-related queries |
 
-### 2.6 Prediction Settlements Collection
+### 5. Prediction Settlements Collection
 
 **Collection:** `prediction_settlements`
 
 **Purpose:** Stores verified match outcomes and prediction settlement information.
 
-**Document Structure:**
-
 | Field | Type / Rules | Description |
 |---|---|---|
-| `_id` | `ObjectId` | Unique settlement identifier |
+| `_id` | ObjectId | Unique settlement identifier |
 | `matchId` | String | Associated match ID |
 | `cycle` | Number | Match cycle |
 | `isDemo` | Boolean | Indicates demo match settlement |
@@ -286,17 +296,15 @@ The following collections are documented as implemented in Phases 2–5.
 |---|---|---|
 | `{ matchId: 1, cycle: 1 }` | Unique | Prevents duplicate settlements for the same match cycle |
 
-### 2.7 Chat Messages Collection
+### 6. Chat Messages Collection
 
 **Collection:** `chat_messages`
 
 **Purpose:** Stores messages sent by users in match-specific chat rooms.
 
-**Document Structure:**
-
 | Field | Type / Rules | Description |
 |---|---|---|
-| `_id` | `ObjectId` | Unique message identifier |
+| `_id` | ObjectId | Unique message identifier |
 | `matchId` | String | Associated match ID |
 | `userId` | User reference | Message sender |
 | `userName` | String | Sender's display name |
@@ -312,17 +320,15 @@ The following collections are documented as implemented in Phases 2–5.
 | `{ matchId: 1, createdAt: -1 }` | Compound | Retrieves recent messages for a match |
 | `{ matchId: 1, userId: 1, clientMessageId: 1 }` | Partial Unique | Prevents duplicate client messages when the optional ID is present |
 
-### 2.8 User Achievements Collection
+### 7. User Achievements Collection
 
 **Collection:** `user_achievements`
 
 **Purpose:** Stores achievements awarded to users.
 
-**Document Structure:**
-
 | Field | Type / Rules | Description |
 |---|---|---|
-| `_id` | `ObjectId` | Unique achievement record ID |
+| `_id` | ObjectId | Unique achievement record ID |
 | `userId` | User reference | Associated user |
 | `code` | String | Achievement identifier |
 | `title` | String | Achievement title |
@@ -337,7 +343,7 @@ The following collections are documented as implemented in Phases 2–5.
 
 ---
 
-## 3. Admin Provisioning
+## 👤 Admin Provisioning
 
 WicketPulse does not allow users to register themselves as administrators through public signup.
 
@@ -346,12 +352,12 @@ WicketPulse does not allow users to register themselves as administrators throug
 **Endpoint:** `POST /api/auth/signup`
 
 - Always assigns `role: "fan"`.
-- Any client-provided `role` field is stripped or ignored.
+- Any client-provided role field is stripped or ignored.
 - Users cannot promote their own accounts to administrator.
 
 ### Trusted Admin Seed Script
 
-Administrators are provisioned exclusively through the trusted server-side seed script.
+Administrators are provisioned through the trusted server-side seed script.
 
 **Command:**
 
@@ -369,48 +375,195 @@ ADMIN_PASSWORD=your_secure_password
 
 These variables must be configured in `server/.env`.
 
-**Security Note:** Never commit admin credentials or environment files to GitHub.
+---
+
+## 🌐 Real Cricket Data Integration
+
+WicketPulse integrates external cricket data providers to deliver real-world match information while preserving the existing live match experience and demo simulator.
+
+The integration follows a **hybrid cricket data architecture**, using SportScore as the primary provider and CricketData / CricAPI v1 as the secondary provider.
+
+Provider responses are validated, normalized and persisted in MongoDB before being exposed to the frontend.
+
+### Provider Architecture
+
+| Provider | Role | Base URL |
+|---|---|---|
+| SportScore | Primary cricket data provider | `https://sportscore.com` |
+| CricketData / CricAPI v1 | Secondary cricket data provider | `https://api.cricapi.com/v1` |
+
+### 1. SportScore — Primary Provider
+
+- Primary source for real-world cricket match information.
+- Supports anonymous access.
+- Optional API key through `SPORTSCORE_API_KEY`.
+- Estimated free usage: approximately 10,000 requests per 24 hours per IP; this is an estimate, not a guaranteed quota.
+- Cache TTL: 60 seconds.
+- Visible `Powered by SportScore` attribution is required.
+
+### 2. CricketData / CricAPI v1 — Secondary Provider
+
+- Used as the secondary provider.
+- Requires `CRICKETDATA_API_KEY`.
+- API key is passed using the `apikey` query parameter.
+- Hard usage budget: 100 hits per day.
+- Usage is tracked using provider information such as `info.hitsToday` and `info.hitsLimit`.
+- Cache TTL: 300 seconds.
+- No attribution requirement is documented for this provider.
+
+### Environment Configuration
+
+```env
+SPORTSCORE_API_KEY=
+SPORTSCORE_BASE_URL=https://sportscore.com
+
+CRICKETDATA_API_KEY=
+CRICKETDATA_BASE_URL=https://api.cricapi.com/v1
+
+CRICKET_SYNC_ENABLED=true
+```
+
+Provider API keys must remain on the backend and must never be exposed to the frontend.
+
+### Real Cricket Data API Endpoints
+
+The following backend endpoints expose cricket data to the application:
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/cricket/live` | Retrieves live cricket matches |
+| GET | `/api/cricket/fixtures?offset=0` | Retrieves cricket fixtures |
+| GET | `/api/cricket/matches/:id` | Retrieves match details |
+| GET | `/api/cricket/matches/:id/scorecard` | Retrieves match scorecard |
+| GET | `/api/cricket/matches/:id/ball-by-ball` | Retrieves ball-by-ball information |
+| GET | `/api/cricket/teams?q=` | Searches cricket teams |
+| GET | `/api/cricket/players/:id` | Retrieves player information |
+| GET | `/api/cricket/series?offset=0` | Retrieves cricket series |
+| GET | `/api/cricket/data-health` | Retrieves provider health and quota information |
+
+### Provider Identity and Match Source
+
+Real API matches and demo simulator matches are kept separate.
+
+Real matches use:
+
+- `sourceType: "REAL_API"`
+- `provider`
+- `providerMatchId`
+- `dataUpdatedAt`
+
+The demo match uses:
+
+- `sourceType: "SIMULATOR"`
+
+A partial unique compound index on `{ provider: 1, providerMatchId: 1 }` helps prevent duplicate external match records.
+
+### Data Validation and Normalization
+
+External provider responses pass through the cricket data integration layer.
+
+The integration is responsible for:
+
+- Validating provider responses.
+- Normalizing provider-specific data structures.
+- Converting provider data into the application's common match format.
+- Persisting verified match information in MongoDB.
+- Keeping provider-specific information separate from frontend-facing data.
+
+### Provider Failure and Fallback Behaviour
+
+WicketPulse is designed to handle external API failures without interrupting its demo experience.
+
+- SportScore is used as the primary provider.
+- CricketData / CricAPI v1 acts as the secondary provider.
+- Provider quota exhaustion and temporary unavailability are handled by the integration layer.
+- When both providers are unavailable, the application can serve the last verified real match data marked as `API_UNAVAILABLE`.
+- The demo simulator continues independently of external provider availability.
+- Real match scores and deliveries are not fabricated when external data is unavailable.
+
+### Real Match Simulator Protection
+
+Real API matches must not be advanced by the demo simulator.
+
+The simulator operation `stepMatchSimulation()` refuses real matches with:
+
+```json
+{
+  "code": "REAL_MATCH_SIMULATION_FORBIDDEN"
+}
+```
+
+The corresponding response uses HTTP `409 Conflict`.
+
+### Stale Data Protection
+
+Provider snapshots with an older `dataUpdatedAt` timestamp must not overwrite newer persisted match data.
+
+This protects the database from stale synchronization responses.
+
+### Ball-by-Ball Data Availability
+
+When ball-by-ball information is unavailable for a match, the API returns a safe unavailable response rather than generating fake deliveries.
+
+Example:
+
+```json
+{
+  "available": false,
+  "message": "Ball-by-ball data unavailable for this match.",
+  "balls": []
+}
+```
+
+### Player Information Availability
+
+Player information can return `supported: false` when the required provider key or capability is unavailable.
+
+### Provider Health Monitoring
+
+**Endpoint:** `GET /api/cricket/data-health`
+
+The endpoint provides information about:
+
+- Provider health.
+- Current source state, such as `REAL_API` or `API_UNAVAILABLE`.
+- Provider latency.
+- Quota usage counters.
+
+### Testing
+
+The cricket data integration tests use mocked `fetch` responses.
+
+This allows integration tests to run without consuming real SportScore or CricketData API quota.
 
 ---
 
-## 4. Planned Collections
+## 📋 Planned Collections
 
-The following collection designs are documented for the planned Phases 4–6 functionality.
+The following collection designs are retained as planned database structures. Their implementation status should be updated when the corresponding models and functionality are verified.
 
-### 4.1 Planned Collection Overview
-
-| Collection | `_id` Type | Primary Purpose |
-|---|---|---|
-| `predictions` | `ObjectId` | Over-level prediction records |
-| `over_settlements` | `ObjectId` | Settled over prediction results |
-| `leaderboard_entries` | `ObjectId` | Match leaderboard records |
-| `chat_messages` | `ObjectId` | Moderated chat message records |
-| `ai_cache` | `ObjectId` | Cached AI responses |
-
-### 4.2 Over Predictions Collection
+### 1. Over Predictions Collection
 
 **Collection:** `predictions`
 
 **Purpose:** Stores user predictions for runs scored in a specific over.
 
-**Document Structure:**
-
 | Field | Type / Rules | Description |
 |---|---|---|
-| `_id` | `ObjectId` | Unique prediction identifier |
+| `_id` | ObjectId | Unique prediction identifier |
 | `matchId` | String | Associated match ID |
 | `cycle` | Number | Match cycle |
 | `innings` | Number | Innings number |
 | `over` | Number, 1-based | Over number |
 | `userId` | User reference | User who submitted the prediction |
 | `userName` | String | User display name |
-| `bucket` | `"0-5" \| "6-10" \| "11+"` | Predicted runs bucket |
+| `bucket` | `0-5 \| 6-10 \| 11+` | Predicted runs bucket |
 | `actualRuns` | Number | Actual runs scored |
 | `actualBucket` | String | Actual runs bucket |
 | `pointsAwarded` | `0 \| 3 \| 10` | Points awarded |
 | `outcome` | String | Prediction outcome |
 | `settledAt` | Date | Settlement timestamp |
-| `createdAt` | Date | Prediction creation timestamp |
+| `createdAt` | Date | Creation timestamp |
 
 **Indexes:**
 
@@ -418,17 +571,15 @@ The following collection designs are documented for the planned Phases 4–6 fun
 |---|---|---|
 | `{ matchId: 1, cycle: 1, innings: 1, over: 1, userId: 1 }` | Unique | Prevents duplicate over predictions by the same user |
 
-### 4.3 Over Settlements Collection
+### 2. Over Settlements Collection
 
 **Collection:** `over_settlements`
 
 **Purpose:** Stores the actual result of an over and its settlement information.
 
-**Document Structure:**
-
 | Field | Type / Rules | Description |
 |---|---|---|
-| `_id` | `ObjectId` | Unique settlement identifier |
+| `_id` | ObjectId | Unique settlement identifier |
 | `matchId` | String | Associated match ID |
 | `cycle` | Number | Match cycle |
 | `innings` | Number | Innings number |
@@ -443,17 +594,15 @@ The following collection designs are documented for the planned Phases 4–6 fun
 |---|---|---|
 | `{ matchId: 1, cycle: 1, innings: 1, over: 1 }` | Unique | Prevents duplicate settlements for the same over |
 
-### 4.4 Leaderboard Entries Collection
+### 3. Leaderboard Entries Collection
 
 **Collection:** `leaderboard_entries`
 
 **Purpose:** Stores leaderboard statistics for users participating in a match.
 
-**Document Structure:**
-
 | Field | Type / Rules | Description |
 |---|---|---|
-| `_id` | `ObjectId` | Unique leaderboard record ID |
+| `_id` | ObjectId | Unique leaderboard record ID |
 | `matchId` | String | Associated match ID |
 | `userId` | User reference | Associated user |
 | `userName` | String | User display name |
@@ -470,43 +619,15 @@ The following collection designs are documented for the planned Phases 4–6 fun
 | `{ matchId: 1, userId: 1 }` | Unique | Prevents duplicate leaderboard records for a user in a match |
 | `{ matchId: 1, points: -1, exactCount: -1, updatedAt: 1 }` | Compound | Supports leaderboard ranking and sorting |
 
-### 4.5 Planned Chat Messages Collection
-
-**Collection:** `chat_messages`
-
-**Purpose:** Documents the planned moderated chat message structure with AI moderation provider information.
-
-**Document Structure:**
-
-| Field | Type / Rules | Description |
-|---|---|---|
-| `_id` | `ObjectId` | Unique message identifier |
-| `matchId` | String | Associated match ID |
-| `userId` | User reference | Message sender |
-| `userName` | String | Sender's display name |
-| `role` | String | Sender's role |
-| `message` | String | Message content, mapped from the API `{ "text" }` field |
-| `moderationProvider` | `gemini \| groq` | AI moderation provider |
-| `createdAt` | Date | Message creation timestamp |
-
-**Indexes:**
-
-| Index | Type | Purpose |
-|---|---|---|
-| `{ matchId: 1, createdAt: -1 }` | Compound | Retrieves recent messages for a match |
-| TTL index | Optional, 30 days | Automatically removes expired chat records when configured |
-
-### 4.6 AI Cache Collection
+### 4. AI Cache Collection
 
 **Collection:** `ai_cache`
 
 **Purpose:** Stores cached AI responses to reduce repeated provider requests and improve response efficiency.
 
-**Document Structure:**
-
 | Field | Type / Rules | Description |
 |---|---|---|
-| `_id` | `ObjectId` | Unique cache record ID |
+| `_id` | ObjectId | Unique cache record ID |
 | `cacheKey` | String | Unique cache identifier |
 | `kind` | String | Type of cached AI response |
 | `response` | Mixed / Object | Cached response data |
@@ -522,13 +643,11 @@ The following collection designs are documented for the planned Phases 4–6 fun
 
 ---
 
-## 5. Indexing Strategy
+## 📊 Indexing Strategy
 
 WicketPulse uses MongoDB indexes to improve query performance and protect important data integrity rules.
 
-### 5.1 Unique Indexes
-
-Unique indexes prevent duplicate records in critical database operations.
+### 1. Unique Indexes
 
 | Collection | Unique Index | Purpose |
 |---|---|---|
@@ -537,8 +656,9 @@ Unique indexes prevent duplicate records in critical database operations.
 | `predictions` | `{ matchId: 1, userId: 1, type: 1, cycle: 1 }` | Prevents duplicate match predictions |
 | `prediction_settlements` | `{ matchId: 1, cycle: 1 }` | Prevents duplicate match-cycle settlements |
 | `user_achievements` | `{ userId: 1, code: 1 }` | Prevents duplicate user achievements |
+| `matches` | `{ provider: 1, providerMatchId: 1 }` | Prevents duplicate external provider matches when applicable |
 
-### 5.2 Compound Indexes
+### 2. Compound Indexes
 
 Compound indexes support queries that filter or sort using multiple fields.
 
@@ -550,10 +670,11 @@ Examples include:
 - User prediction history.
 - Match chat history.
 - Leaderboard ranking.
+- External provider match identification.
 
-### 5.3 TTL Indexes
+### 3. TTL Indexes
 
-The planned `ai_cache` collection uses a TTL index on `expiresAt`.
+The `ai_cache` collection uses a TTL index on `expiresAt`.
 
 ```javascript
 {
@@ -567,9 +688,9 @@ With:
 expireAfterSeconds: 0
 ```
 
-MongoDB automatically removes expired cache records after their expiration time, subject to the TTL cleanup process.
+MongoDB automatically removes expired cache records after their expiration time, subject to its TTL cleanup process.
 
-The planned chat collection also documents an optional 30-day TTL index.
+Chat retention may also use a 30-day TTL index if configured on the relevant collection.
 
 ---
 
@@ -577,8 +698,18 @@ The planned chat collection also documents an optional 30-day TTL index.
 
 WicketPulse uses MongoDB Atlas as its primary persistent database.
 
-The design separates match information from individual ball events, maintains sequence-based event recovery and uses compound unique indexes to protect prediction and settlement consistency.
+The database architecture:
 
-Redis supports caching and real-time event broadcasting, while MongoDB remains the persistent source of application and match data.
+- Separates match information from individual ball events.
+- Maintains sequence-based event recovery.
+- Uses unique compound indexes to protect data integrity.
+- Stores real cricket match information with provider identity.
+- Separates external API matches from simulator-based demo matches.
+- Prevents the simulator from modifying real API matches.
+- Supports provider synchronization and stale-data protection.
+- Supports configurable data retention.
+- Uses Redis for caching and real-time Pub/Sub functionality.
+
+External cricket data is integrated through SportScore and CricketData / CricAPI v1, while the internal simulator remains independently operational.
 
 **WicketPulse — Every Ball. Every Moment. Every Pulse.**

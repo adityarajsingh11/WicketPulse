@@ -1,142 +1,160 @@
+
 # 🏏 WicketPulse – Demo Simulator & Live Cricket API Guide
 
 **Project:** WicketPulse  
 **Tagline:** Every Ball. Every Moment. Every Pulse. ⚡
 
-## 1. 📖 Introduction
+## 📖 1. Introduction
 
-WicketPulse integrates two cricket match experiences:
+WicketPulse offers two ways to explore cricket matches:
 
-1. 🎮 **Demo Simulator** – An interactive cricket match simulator that demonstrates the core live match functionality.
-2. 🌐 **Real Cricket API Integration** – Displays real cricket matches and live match information using external cricket data providers.
+1. 🎮 **Demo Simulator:** An interactive cricket match that lets you experience and test the live scoring features.
+2. 🌐 **Real Cricket API:** Displays real-world cricket matches and match information using external cricket data providers.
 
-This guide explains how to explore and verify both experiences.
+This guide explains how to access both experiences and what you can explore in each.
 
-## 2. 🎮 Demo Simulator – Recommended Starting Point
+## 🎮 2. Demo Simulator – Start Here
 
-The WicketPulse Demo Match is intentionally displayed at the top of the Matches section.
+The WicketPulse Demo Match is displayed at the top of the **Matches** section so reviewers, hackathon judges and evaluators can easily find it.
 
-It is designed to help reviewers, hackathon judges and evaluators explore the implemented functionality without depending on the availability or coverage of external cricket APIs.
+The simulator provides a controlled environment to explore the platform's live cricket features without depending on external API availability.
 
-### 🚀 How to Access
+### 🚀 How to Access the Demo Match
 
 1. Open the WicketPulse application.
 2. Navigate to the **Matches** section.
-3. Select the highlighted `WICKETPULSE DEMO · LIVE SIMULATOR` match.
-4. Open its Match Centre.
+3. Find the highlighted `WICKETPULSE DEMO · LIVE SIMULATOR` match.
+4. Select the match to open its Match Centre.
 
-### ✨ Features to Explore
+### ✨ Features You Can Explore
 
-The Demo Simulator allows reviewers to test:
+The Demo Simulator lets you experience:
 
-- 📊 Live cricket scoreboard updates.
-- 🏏 Ball-by-ball simulation.
-- ▶️ Automatic ball generation.
-- ⏭️ Manual Step 1 Ball functionality.
-- ⏸️ Start Auto and Pause controls.
-- 🧑‍🏏 Batting statistics and player performance.
-- 🎯 Bowling figures and economy.
-- 🔄 Current innings and overs.
-- ⚡ Live match updates through WebSocket.
-- 📋 Scorecard updates.
+- 📊 **Live Scoreboard:** View runs, wickets and overs as the match progresses.
+- 🏏 **Ball-by-Ball Updates:** Follow every simulated delivery.
+- ▶️ **Start Auto:** Automatically generate deliveries.
+- ⏭️ **Step 1 Ball:** Manually generate one delivery at a time.
+- ⏸️ **Pause:** Stop automatic simulation.
+- 🧑‍🏏 **Batting Statistics:** View batter performance and scores.
+- 🎯 **Bowling Figures:** Explore wickets, runs conceded and economy.
+- 🔄 **Innings & Overs:** Follow the current innings and over progress.
+- ⚡ **WebSocket Updates:** Receive live match updates without manually refreshing the page.
+- 📋 **Scorecard:** View updated innings and player statistics.
 
-The simulator provides a controlled environment to demonstrate these features consistently.
+> 💡 **Note:** The Demo Match uses internally generated cricket data. It is designed for testing and demonstration, not for representing an actual cricket match.
 
-> **💡 Important:** The Demo Match uses internally generated simulator data. It is not a real external cricket match.
+## 🌐 3. Real Cricket API Integration
 
-## 3. 🌐 Real Cricket API Integration
+Along with the demo simulator, WicketPulse integrates external cricket data providers to display real-world cricket matches.
 
-WicketPulse also integrates external cricket data providers to display real cricket matches.
+The integration uses two providers:
 
-### 🥇 Primary Provider: SportScore
+### 🥇 Primary Provider – SportScore
 
-SportScore is the primary cricket data provider.
+SportScore is the primary source of external cricket data.
 
-It is used for:
+Depending on provider availability and match coverage, it supplies:
 
 - 🏏 Live match listings.
-- 📊 Real-time team scores.
+- 📊 Team scores and match information.
 - 🔴 Match status.
-- 📝 Match innings information.
-- 🏆 Available competition and match metadata.
-- 📅 Upcoming fixtures, where supported by the provider.
+- 📝 Innings information.
+- 🏆 Competition and match metadata.
+- 📅 Upcoming fixtures.
 
-### 🥈 Secondary Provider: CricketData
+### 🥈 Secondary Provider – CricketData / CricAPI
 
-CricketData is used as a secondary data source for supported fallback and additional scorecard enrichment scenarios.
+CricketData is integrated as a secondary cricket data provider.
 
-It does not replace SportScore as the primary provider.
+It supports the application's external cricket data integration and selected fallback or additional scorecard data scenarios.
 
-## 4. 🔍 How to Explore Real Matches
+**Important:** SportScore remains the primary provider. CricketData does not replace the primary provider.
 
-1. Navigate to the **Matches** section.
-2. Browse the real cricket matches listed below the Demo Match.
-3. Select any available real match.
-4. Open its Match Centre.
-5. Explore the available scoreboard, match information and scorecard.
+## 🔍 4. How to Explore Real Matches
 
-Real match information depends on the data returned by the external providers.
+Follow these steps to explore real cricket matches:
 
-## 5. ⚠️ Understanding External API Limitations
+1. Open the WicketPulse application.
+2. Navigate to the **Matches** section.
+3. Browse the real matches listed below the Demo Match.
+4. Select an available match.
+5. Open its Match Centre.
+6. Explore the available scoreboard, innings information and scorecard.
 
-External cricket APIs do not necessarily provide every type of match information for every match.
+The information displayed depends on what the external providers supply for that particular match.
 
-Depending on provider coverage and API availability, the following limitations may occur:
+## ⚠️ 5. Understanding External API Limitations
 
-- 🏏 Ball-by-ball delivery information may not be available.
-- 🧑‍🏏 Detailed batting and bowling figures may be missing.
-- 📍 Venue information may not be supplied.
-- 📋 Scorecard information may be incomplete.
-- ⏱️ Live match updates may occasionally be delayed.
-- 🔌 An external API may temporarily fail or become unavailable.
+External cricket providers may not supply complete information for every match.
 
-WicketPulse does not fabricate real cricket data when a provider does not supply it.
+Depending on provider coverage and service availability, you may notice:
 
-When detailed information is unavailable, the application displays an appropriate unavailable state rather than presenting simulated information as real match data.
+- 🏏 Ball-by-ball delivery information is unavailable.
+- 🧑‍🏏 Batting or bowling statistics are incomplete.
+- 📍 Venue information is missing.
+- 📋 Some scorecard details are unavailable.
+- ⏱️ Live updates are delayed.
+- 🔌 An external provider is temporarily unavailable.
 
-## 6. ⚖️ Demo Simulator vs Real Cricket API
+WicketPulse handles these situations without presenting fake information as real cricket data.
+
+When information is unavailable, the application displays an appropriate unavailable state instead of generating simulated deliveries for a real match.
+
+## ⚖️ 6. Demo Simulator vs Real Cricket API
 
 | Feature | 🎮 Demo Simulator | 🌐 Real Cricket API |
 |---|---|---|
-| Match data | Internally simulated | External provider |
-| Team scoreboard | Available | Provider dependent |
-| Ball-by-ball | Simulated deliveries | Provider dependent |
-| Batting figures | Simulator generated | Provider dependent |
-| Bowling figures | Simulator generated | Provider dependent |
-| Simulator controls | Available to authorized users | Disabled |
+| Match data | Generated internally | Supplied by external providers |
+| Team scoreboard | Available | Depends on provider data |
+| Ball-by-ball updates | Simulated deliveries | Depends on provider coverage |
+| Batting statistics | Generated by simulator | Depends on provider data |
+| Bowling figures | Generated by simulator | Depends on provider data |
+| Simulator controls | Available for authorized simulator matches | Not available |
 | Live updates | Internal simulator and WebSocket | External provider synchronization |
-| Venue | Demo configuration | Provider dependent |
+| Venue information | Demo configuration | Depends on provider data |
 
-## 7. 🧪 Recommended Evaluation Flow
+## 🧪 7. Recommended Evaluation Flow
 
-For the best project evaluation experience:
+For the best evaluation experience, follow these three steps:
 
 ### Step 1 – 🎮 Explore the Demo Simulator
 
-Start with the highlighted Demo Match to understand the live scoring engine, ball-by-ball simulation, player statistics, scorecard and real-time WebSocket updates.
+Start with the highlighted Demo Match.
+
+Explore live scoring, ball-by-ball updates, automatic simulation, manual delivery controls, player statistics and scorecards.
+
+This is the best way to understand the platform's implemented live match functionality.
 
 ### Step 2 – 🌐 Explore Real Cricket Matches
 
-Open other matches to evaluate the external cricket API integration and see how WicketPulse processes real cricket data.
+Return to the Matches section and open any available real cricket match.
+
+Explore the information supplied by the external cricket data providers, including scores, match status and available scorecard details.
 
 ### Step 3 – 🔄 Compare Both Experiences
 
-Observe the difference between internally simulated match data and externally supplied cricket information.
+Compare the two match experiences:
 
-## 8. 📌 Important Notes for Reviewers
+- The Demo Simulator generates cricket data internally.
+- Real matches display information supplied by external cricket providers.
+- Both experiences remain separate within WicketPulse.
 
-- ⭐ The Demo Match is intentionally placed at the top for easy project evaluation.
-- 🔀 The Demo Simulator and real API matches are separate experiences.
-- 🛡️ Real API matches are never simulated as a fallback.
+## 📌 8. Important Notes for Reviewers
+
+- ⭐ The Demo Match is placed at the top of the Matches section for easy access.
+- 🔀 Demo matches and real API matches use separate data sources.
+- 🛡️ Real API matches are never replaced with simulated match data when external providers fail.
 - 🔐 Simulator controls are restricted to authorized simulator matches.
-- ℹ️ External provider limitations do not represent missing simulator functionality.
-- 🌍 Availability of real-time match information depends on external API coverage and service availability.
+- ℹ️ Missing external match information is caused by provider coverage or availability, not necessarily by missing simulator functionality.
+- 🌍 Real cricket data availability depends on the external providers and their services.
 
-## 9. 🎯 Project Objective
+## 🎯 9. Project Objective
 
-WicketPulse aims to provide a real-time cricket match centre combining live scoring, ball-by-ball updates, player statistics, scorecards, predictions and fan engagement.
+WicketPulse aims to bring live cricket information and fan engagement together in one platform.
 
-The Demo Simulator provides a controlled way to evaluate the implemented functionality, while external cricket API integrations bring real-world cricket match information into the platform.
+It combines live scoreboards, ball-by-ball updates, player statistics, scorecards, predictions and real-time match experiences.
+
+The Demo Simulator provides a controlled environment to explore and evaluate the implemented features, while external cricket data providers bring real-world cricket information into the platform.
 
 ---
 

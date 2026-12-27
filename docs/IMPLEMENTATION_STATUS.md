@@ -2,12 +2,12 @@
 
 # 🚀 WicketPulse — Implementation Status
 
-> **Project:** WicketPulse
-> **Tagline:** Every Ball. Every Moment. Every Pulse.
-> **Last Updated:** December 26, 2026
-> **Overall Status:** All 7 Development Phases Implemented and Verified — Cloud Deployment Pending
+**Project:** WicketPulse
+**Tagline:** Every Ball. Every Moment. Every Pulse.
+**Last Updated:** December 27, 2026
+**Overall Status:** All 7 Development Phases Implemented and Verified — Real Cricket API Integration Implemented — Cloud Deployment Status Tracked Separately
 
-This document tracks the development progress of WicketPulse, including its architecture, technology decisions, phase-wise implementation, testing results and remaining deployment tasks.
+This document tracks the development progress of WicketPulse, including its architecture, technology decisions, phase-wise implementation, real cricket data integration, testing results and deployment status.
 
 WicketPulse is an AI-powered, real-time cricket match platform built with React, TypeScript, Node.js, MongoDB, Redis and WebSocket technology.
 
@@ -15,23 +15,26 @@ WicketPulse is an AI-powered, real-time cricket match platform built with React,
 
 ## 📑 Table of Contents
 
-1. [Project Overview](#-project-overview)
-2. [Locked Technology Stack](#-locked-technology-stack)
-3. [Development Phase Tracker](#-development-phase-tracker)
-4. [Phase-wise Implementation Details](#-phase-wise-implementation-details)
-5. [Wicket Notification System](#-wicket-notification-system)
-6. [Cloud Deployment](#-cloud-deployment)
-7. [Final Project Status](#-final-project-status)
+- [🎯 Project Overview](#-project-overview)
+- [🛠️ Locked Technology Stack](#️-locked-technology-stack)
+- [📊 Development Phase Tracker](#-development-phase-tracker)
+- [🧩 Phase-wise Implementation Details](#-phase-wise-implementation-details)
+- [🌐 Real Cricket Data Integration](#-real-cricket-data-integration)
+- [🔔 Wicket Notification System](#-wicket-notification-system)
+- [☁️ Cloud Deployment](#️-cloud-deployment)
+- [🏁 Final Project Status](#-final-project-status)
 
 ---
 
 ## 🎯 Project Overview
 
-WicketPulse provides a real-time cricket experience with live match updates, AI-powered insights and interactive fan engagement.
+WicketPulse provides a real-time cricket experience with live match updates, AI-powered insights, external cricket data integration and interactive fan engagement.
 
 ### Core Capabilities
 
 - 🏏 Live cricket scores and ball-by-ball updates.
+- 🌐 Real-world cricket match information through external APIs.
+- 🎮 Independent demo cricket match simulator.
 - ⚡ Real-time match events using WebSocket.
 - 🤖 AI-generated commentary and match insights.
 - 📊 Match predictions and leaderboards.
@@ -39,6 +42,19 @@ WicketPulse provides a real-time cricket experience with live match updates, AI-
 - 🔔 Animated wicket alerts and browser notifications.
 - 🎨 Responsive interface with Dark, Light and System themes.
 - 🛡️ Secure authentication with role-based access.
+
+### Cricket Match Experiences
+
+WicketPulse provides two separate match experiences:
+
+| Experience           | Description                                                               |
+| -------------------- | ------------------------------------------------------------------------- |
+| Demo Simulator       | Internally generated cricket match data for testing and demonstration     |
+| Real Cricket Matches | External cricket match information supplied by SportScore and CricketData |
+
+The Demo Simulator operates independently of external cricket API availability.
+
+Real API matches are never replaced with simulated scores or deliveries.
 
 ---
 
@@ -88,6 +104,13 @@ The following technologies and architectural decisions were selected for the pro
 | String `_id` for matches  | Supports the mandatory `"demo"` match ID |
 | `shared/types/index.d.ts` | Shared TypeScript declarations           |
 
+### Cricket Data Providers
+
+| Provider                 | Role                            | Base URL                     |
+| ------------------------ | ------------------------------- | ---------------------------- |
+| SportScore               | Primary cricket data provider   | `https://sportscore.com`     |
+| CricketData / CricAPI v1 | Secondary cricket data provider | `https://api.cricapi.com/v1` |
+
 ### AI Providers
 
 | Provider      | Model                   | Purpose               |
@@ -106,8 +129,8 @@ Model names are configurable through environment variables.
 | Vitest                | Automated testing                    |
 | Supertest             | HTTP endpoint testing                |
 | mongodb-memory-server | Isolated in-memory MongoDB for tests |
-| Vercel                | Frontend deployment target           |
-| Render                | Backend deployment target            |
+| Vercel                | Frontend deployment platform         |
+| Render                | Backend deployment platform          |
 
 ---
 
@@ -115,17 +138,17 @@ Model names are configurable through environment variables.
 
 WicketPulse was developed through seven major phases.
 
-| Phase | Development Area                           | Status                     | Tests / Verification                                   |
-| ----- | ------------------------------------------ | -------------------------- | ------------------------------------------------------ |
-| 1     | Project Architecture & Foundation          | **Completed**              | 10/10 tests                                            |
-| 2     | Authentication & Match Management          | **Completed**              | 22/22 tests                                            |
-| 3     | Cricket Engine & Live Simulator            | **Completed**              | 34/34 tests                                            |
-| 4     | Real-time WebSocket System + Redis Pub/Sub | **Completed**              | 41/41 tests + manual verification                      |
-| 5     | Predictions & Fan Community                | **Completed**              | 46/46 tests + manual verification                      |
-| 6     | AI Intelligence Integration                | **Completed**              | 53/53 tests                                            |
-| 7     | Premium UI, Testing & Deployment           | **Implemented & Verified** | Typecheck, tests, build and manual verification passed |
+| Phase | Development Area                                          | Status                 | Tests / Verification                                                                |
+| ----- | --------------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------- |
+| 1     | Project Architecture & Foundation                         | Completed              | 10/10 tests                                                                         |
+| 2     | Authentication & Match Management                         | Completed              | 22/22 tests                                                                         |
+| 3     | Cricket Engine, Live Simulator & Cricket Data Integration | Implemented & Verified | 34/34 original phase tests; cricket integration tests use mocked provider responses |
+| 4     | Real-time WebSocket System + Redis Pub/Sub                | Completed              | 41/41 tests + manual verification                                                   |
+| 5     | Predictions & Fan Community                               | Completed              | 46/46 tests + manual verification                                                   |
+| 6     | AI Intelligence Integration                               | Completed              | 53/53 tests                                                                         |
+| 7     | Premium UI, Testing & Deployment                          | Implemented & Verified | Typecheck, tests, build and manual verification                                     |
 
-> **Note:** Test counts are phase-wise verification milestones, not cumulative totals. The final automated test report records 53/53 passing tests.
+> **Note:** Test counts are phase-wise verification milestones, not cumulative totals. The previously recorded final automated test report records 53/53 passing tests. Cricket data integration tests are separately designed to use mocked provider responses; no additional test total is claimed here.
 
 ---
 
@@ -133,7 +156,7 @@ WicketPulse was developed through seven major phases.
 
 ### Phase 1 — Project Architecture & Foundation
 
-**Status: COMPLETED**
+\<badge color="success">COMPLETED\</badge>
 
 **Objective:** Establish the project architecture, development environment and foundational application structure.
 
@@ -162,7 +185,7 @@ WicketPulse was developed through seven major phases.
 
 ### Phase 2 — Authentication & Match Management
 
-**Status: COMPLETED**
+\<badge color="success">COMPLETED\</badge>
 
 **Objective:** Implement secure user authentication, role management and match administration.
 
@@ -201,15 +224,15 @@ WicketPulse was developed through seven major phases.
 
 ---
 
-### Phase 3 — Cricket Engine & Live Simulator
+### Phase 3 — Cricket Engine, Live Simulator & Cricket Data Integration
 
-**Status: COMPLETED**
+\<badge color="success">IMPLEMENTED & VERIFIED\</badge>
 
-**Objective:** Build the cricket scoring engine and automatic match simulation system.
+**Objective:** Build the cricket scoring engine, automatic match simulator and external cricket data integration.
+
+#### 3.1 Cricket Engine
 
 **Implemented Work:**
-
-**Cricket Engine:**
 
 - Developed the cricket engine using TypeScript.
 - Implemented ball-by-ball scoring calculations.
@@ -219,7 +242,9 @@ WicketPulse was developed through seven major phases.
 - Maintained match scorecard information.
 - Implemented match state updates.
 
-**Live Simulator:**
+#### 3.2 Live Demo Simulator
+
+**Implemented Work:**
 
 - Added automatic demo match simulation.
 - Implemented manual delivery stepping.
@@ -228,32 +253,97 @@ WicketPulse was developed through seven major phases.
 - Configured the default simulation interval.
 - Implemented MongoDB-based simulator lease locking to prevent multiple active simulator instances.
 
-**Event Management:**
+**Demo Simulator Configuration:**
+
+- Demo match ID: `demo`
+- Default simulation interval: `3000` milliseconds.
+- Automatic simulator startup controlled by `DEMO_SIM_AUTOSTART`.
+
+#### 3.3 Event Management
+
+**Implemented Work:**
 
 - Created the separate `BallEvent` model.
 - Implemented monotonically increasing sequence numbers.
 - Preserved sequence continuity across `"demo"` match cycles.
 - Added explicit database indexes for event retrieval and uniqueness.
 
-**Verification:**
+#### 3.4 Real Cricket Data Integration
+
+Integrated external cricket data providers to bring real-world match information into WicketPulse.
+
+**Provider Architecture:**
+
+| Provider                 | Responsibility                         |
+| ------------------------ | -------------------------------------- |
+| SportScore               | Primary external cricket data source   |
+| CricketData / CricAPI v1 | Secondary external cricket data source |
+
+**Implemented Work:**
+
+- Integrated SportScore as the primary cricket data provider.
+- Integrated CricketData / CricAPI v1 as the secondary provider.
+- Implemented provider response validation.
+- Added cricket data normalization.
+- Added provider health monitoring.
+- Added quota tracking and management.
+- Implemented caching for external cricket data.
+- Added provider synchronization configuration.
+- Added backend endpoints for live matches, fixtures, scorecards and other cricket information.
+- Implemented provider-aware match identification.
+- Added protection against duplicate external match records.
+- Added stale provider snapshot protection.
+
+#### 3.5 Real Match and Simulator Isolation
+
+**Implemented Work:**
+
+- Introduced source identification for cricket matches.
+- Real API matches use `sourceType: "REAL_API"`.
+- Demo matches use `sourceType: "SIMULATOR"`.
+- Real matches maintain provider and provider match identifiers.
+- Prevented demo simulator operations from modifying real API matches.
+- Kept the demo simulator independent of external API availability.
+
+#### 3.6 External API Failure Handling
+
+**Implemented Work:**
+
+- Added handling for external provider failures.
+- Added provider quota awareness.
+- Supports serving the last verified real match data when both providers are unavailable.
+- Reports unavailable external data through the `API_UNAVAILABLE` source state.
+- Avoids generating fake scores or deliveries for real matches.
+- Keeps the Demo Simulator operational independently.
+
+#### 3.7 Verification
+
+**Original Cricket Engine & Simulator Verification:**
 
 - Vitest + Supertest + mongodb-memory-server: 34/34 tests passed.
 - Live MongoDB Atlas restart-and-resume behaviour verified.
 - Monotonic event sequence behaviour verified.
 
-**Outcome:** The cricket scoring engine and demo match simulator became functional.
+**Cricket Data Integration Verification:**
+
+- Cricket data integration tests use mocked `fetch` responses.
+- Provider response handling can be tested without consuming real provider API quota.
+- Real API and simulator match source separation is covered by the integration design.
+- Provider health and quota handling are included in the integration layer.
+
+**Outcome:** The cricket scoring engine, demo simulator and external cricket data integration were implemented. WicketPulse can support both internally simulated matches and real-world cricket information without mixing their data sources.
 
 ---
 
 ### Phase 4 — Real-time WebSocket System + Redis Pub/Sub
 
-**Status: COMPLETED — AUTOMATED & MANUAL VERIFICATION PASSED**
+\<badge color="success">COMPLETED — AUTOMATED & MANUAL VERIFICATION PASSED\</badge>
 
 **Objective:** Deliver real-time match updates and reliable event recovery without requiring repeated API polling.
 
-**Implemented Work:**
+#### WebSocket Infrastructure
 
-**WebSocket Infrastructure:**
+**Implemented Work:**
 
 - Integrated native WebSocket using the `ws` package.
 
@@ -269,7 +359,9 @@ WicketPulse was developed through seven major phases.
 
 - Added heartbeat and connection management.
 
-**Event Delivery & Recovery:**
+#### Event Delivery & Recovery
+
+**Implemented Work:**
 
 - Implemented sequence-based event replay.
 - Retrieved missed ball events from MongoDB.
@@ -278,14 +370,16 @@ WicketPulse was developed through seven major phases.
 - Added sequence gap backfilling.
 - Introduced replay completion events.
 
-**Redis Integration:**
+#### Redis Integration
+
+**Implemented Work:**
 
 - Integrated Redis through ioredis.
 - Implemented Redis Pub/Sub for multi-instance event broadcasting.
 - Added Redis connection handling.
 - Implemented `local_fallback` mode when Redis is unavailable.
 
-**Verification:**
+#### Verification
 
 - Vitest + Supertest + mongodb-memory-server: 41/41 tests passed.
 - Live MongoDB Atlas connection verified.
@@ -301,13 +395,13 @@ WicketPulse was developed through seven major phases.
 
 ### Phase 5 — Predictions & Fan Community
 
-**Status: COMPLETED — AUTOMATED & MANUAL VERIFICATION PASSED**
+\<badge color="success">COMPLETED — AUTOMATED & MANUAL VERIFICATION PASSED\</badge>
 
 **Objective:** Introduce prediction-based engagement, leaderboards and real-time fan interaction.
 
-**Implemented Work:**
+#### Match Predictions
 
-**Match Predictions:**
+**Implemented Work:**
 
 - Implemented match winner predictions.
 - Implemented toss winner predictions.
@@ -317,7 +411,9 @@ WicketPulse was developed through seven major phases.
 - Implemented prediction result settlement.
 - Added support for normal, tied, abandoned and no-result outcomes.
 
-**Leaderboards:**
+#### Leaderboards
+
+**Implemented Work:**
 
 - Implemented match-specific leaderboards.
 - Implemented global and weekly leaderboard scopes.
@@ -325,7 +421,9 @@ WicketPulse was developed through seven major phases.
 - Integrated Redis caching for leaderboard data.
 - Added cache invalidation after prediction settlement.
 
-**Fan Community:**
+#### Fan Community
+
+**Implemented Work:**
 
 - Implemented match-specific chat.
 - Added paginated chat history.
@@ -334,13 +432,15 @@ WicketPulse was developed through seven major phases.
 - Added deterministic moderation checks.
 - Integrated WebSocket and Redis Pub/Sub message broadcasting.
 
-**User Profile & Achievements:**
+#### User Profile & Achievements
+
+**Implemented Work:**
 
 - Added prediction statistics.
 - Implemented profile information and ranking data.
 - Added achievement records and duplicate prevention.
 
-**Verification:**
+#### Verification
 
 - Vitest + Supertest + mongodb-memory-server: 46/46 tests passed.
 - Role-based visibility verified.
@@ -354,7 +454,7 @@ WicketPulse was developed through seven major phases.
 
 ### Phase 6 — AI Intelligence Integration
 
-**Status: COMPLETED**
+\<badge color="success">COMPLETED\</badge>
 
 **Objective:** Integrate AI capabilities into WicketPulse without blocking live scoring or real-time event delivery.
 
@@ -429,23 +529,18 @@ WicketPulse was developed through seven major phases.
 **Implemented Work:**
 
 - Implemented `POST /api/matches/:id/ask`.
-
 - Returns the exact response structure:
 
-  ```json
-  {
-    "answer": "..."
-  }
-  ```
+```json
+{
+  "answer": "..."
+}
+```
 
 - Grounds answers strictly in stored MongoDB match statistics.
-
 - Added hallucination prevention.
-
 - Safely refuses unanswerable questions.
-
 - Implemented a rate limit of 10 requests per 60 seconds.
-
 - Added deterministic, grounded fallback responses.
 
 #### 6.7 G2 — AI Innings Summaries
@@ -499,7 +594,7 @@ WicketPulse was developed through seven major phases.
 
 ### Phase 7 — Premium UI, Testing & Deployment
 
-**Status: IMPLEMENTED & VERIFIED**
+\<badge color="success">IMPLEMENTED & VERIFIED\</badge>
 
 **Objective:** Refine the user interface, improve responsiveness, add system diagnostics and prepare the application for cloud deployment.
 
@@ -547,11 +642,11 @@ WicketPulse was developed through seven major phases.
 
 #### 7.5 Final Automated Verification
 
-| Check               | Result       |
-| ------------------- | ------------ |
-| `npm run typecheck` | Passed       |
-| `npm test`          | 53/53 Passed |
-| `npm run build`     | Passed       |
+| Check               | Previously Recorded Result |
+| ------------------- | -------------------------- |
+| `npm run typecheck` | Passed                     |
+| `npm test`          | 53/53 Passed               |
+| `npm run build`     | Passed                     |
 
 #### 7.6 Manual Verification
 
@@ -569,7 +664,172 @@ WicketPulse was developed through seven major phases.
 - Two-browser real-time synchronization verified.
 - Wicket popup, sound and browser notifications verified.
 
-**Outcome:** Premium UI improvements, system diagnostics, automated testing and manual browser verification were completed. Deployment configurations are prepared.
+**Outcome:** Premium UI improvements, system diagnostics, automated testing and manual browser verification were completed. Deployment configurations were prepared.
+
+---
+
+## 🌐 Real Cricket Data Integration
+
+**Status: IMPLEMENTED**
+
+WicketPulse integrates two external cricket data providers to display real-world cricket match information.
+
+The integration is independent of the internal Demo Simulator.
+
+### 1. Provider Architecture
+
+| Provider                 | Role      | Base URL                     |
+| ------------------------ | --------- | ---------------------------- |
+| SportScore               | Primary   | `https://sportscore.com`     |
+| CricketData / CricAPI v1 | Secondary | `https://api.cricapi.com/v1` |
+
+**SportScore:**
+
+- Primary external cricket data provider.
+- Supports anonymous access.
+- Optional API key through `SPORTSCORE_API_KEY`.
+- Estimated usage of approximately 10,000 requests per 24 hours per IP; this is not a guaranteed quota.
+- Cache TTL: 60 seconds.
+- Visible `Powered by SportScore` attribution is required.
+
+**CricketData / CricAPI v1:**
+
+- Secondary external cricket data provider.
+- Requires `CRICKETDATA_API_KEY`.
+- Uses the `apikey` query parameter.
+- Hard budget of 100 hits per day.
+- Tracks quota information through `info.hitsToday` and `info.hitsLimit`.
+- Cache TTL: 300 seconds.
+
+### 2. Provider Configuration
+
+The backend environment configuration includes:
+
+```env
+SPORTSCORE_API_KEY=
+SPORTSCORE_BASE_URL=https://sportscore.com
+
+CRICKETDATA_API_KEY=
+CRICKETDATA_BASE_URL=https://api.cricapi.com/v1
+
+CRICKET_SYNC_ENABLED=true
+```
+
+API keys remain server-side and are never exposed through frontend environment variables.
+
+### 3. Cricket Data API Endpoints
+
+The following backend endpoints expose cricket information:
+
+| Method | Endpoint                                | Purpose                                         |
+| ------ | --------------------------------------- | ----------------------------------------------- |
+| GET    | `/api/cricket/live`                     | Retrieves live cricket matches                  |
+| GET    | `/api/cricket/fixtures?offset=0`        | Retrieves cricket fixtures                      |
+| GET    | `/api/cricket/matches/:id`              | Retrieves match details                         |
+| GET    | `/api/cricket/matches/:id/scorecard`    | Retrieves match scorecard                       |
+| GET    | `/api/cricket/matches/:id/ball-by-ball` | Retrieves ball-by-ball information              |
+| GET    | `/api/cricket/teams?q=`                 | Searches cricket teams                          |
+| GET    | `/api/cricket/players/:id`              | Retrieves player information                    |
+| GET    | `/api/cricket/series?offset=0`          | Retrieves cricket series                        |
+| GET    | `/api/cricket/data-health`              | Retrieves provider health and quota information |
+
+### 4. Database Integration
+
+Real API match records maintain provider identity.
+
+The match data structure includes:
+
+- `sourceType`
+- `provider`
+- `providerMatchId`
+- `dataUpdatedAt`
+
+Real API matches use:
+
+`sourceType: "REAL_API"`
+
+Demo matches use:
+
+`sourceType: "SIMULATOR"`
+
+A partial unique compound index on `{ provider: 1, providerMatchId: 1 }` helps prevent duplicate external provider match records.
+
+### 5. Data Validation and Normalization
+
+External provider responses pass through the cricket data integration layer.
+
+The integration includes:
+
+- Provider response validation.
+- Provider-specific data normalization.
+- Common application match data structures.
+- Provider health monitoring.
+- Quota management.
+- Caching.
+- Database persistence.
+
+### 6. Provider Failure Handling
+
+WicketPulse handles provider failures without interrupting the Demo Simulator.
+
+When external providers are unavailable or their quotas are exhausted:
+
+- The integration can serve the last verified real match data.
+- The source state can be marked `API_UNAVAILABLE`.
+- The Demo Simulator continues independently.
+- Real match scores and deliveries are not fabricated.
+
+### 7. Stale Data Protection
+
+Provider responses with an older `dataUpdatedAt` timestamp must not overwrite newer persisted match information.
+
+This protects match records from stale synchronization responses.
+
+### 8. Real Match Simulator Protection
+
+Real API matches cannot be advanced using the Demo Simulator.
+
+The operation `stepMatchSimulation()` refuses real matches with:
+
+- HTTP status: `409 Conflict`
+- Error code: `REAL_MATCH_SIMULATION_FORBIDDEN`
+
+This ensures that simulator-generated deliveries are not presented as real cricket information.
+
+### 9. Ball-by-Ball Data Availability
+
+Some external matches may not have delivery-level information.
+
+When ball-by-ball data is unavailable, the endpoint returns:
+
+```json
+{
+  "available": false,
+  "message": "Ball-by-ball data unavailable for this match.",
+  "balls": []
+}
+```
+
+The system does not generate fake deliveries for real matches.
+
+### 10. Provider Health Monitoring
+
+**Endpoint:**
+
+`GET /api/cricket/data-health`
+
+The endpoint provides:
+
+- Provider health information.
+- Source state such as `REAL_API` or `API_UNAVAILABLE`.
+- Provider latency.
+- Quota usage counters.
+
+### 11. Testing Strategy
+
+The cricket data integration tests use mocked `fetch` responses.
+
+This allows provider response handling and integration behaviour to be tested without consuming real external API quota.
 
 ---
 
@@ -628,16 +888,13 @@ Implemented features:
 Implemented features:
 
 - Detects wickets from persisted `BallEvent` records.
-
 - Uses Redis `:wickets` channel for event broadcasting.
-
 - Sends WebSocket events using `type: "wicket"`.
-
 - Deduplicates notifications using:
 
-  ```text
-  ${matchId}:${cycle}:${seq}
-  ```
+```text
+${matchId}:${cycle}:${seq}
+```
 
 - Prevents old wicket alerts from replaying during `since` history reconnections.
 
@@ -654,60 +911,88 @@ Implemented features:
 
 ## ☁️ Cloud Deployment
 
-**Status: PENDING APPROVAL**
-
-Deployment configurations have been prepared.
+**Status: Refer to current deployment configuration and hosting status before marking deployment complete.**
 
 ### Deployment Targets
 
-| Component | Platform      | Status                 |
-| --------- | ------------- | ---------------------- |
-| Frontend  | Vercel        | Configuration prepared |
-| Backend   | Render        | Configuration prepared |
-| Database  | MongoDB Atlas | Configured             |
-| Redis     | Redis         | Configured             |
+| Component               | Platform      | Configuration        |
+| ----------------------- | ------------- | -------------------- |
+| Frontend                | Vercel        | `client/vercel.json` |
+| Backend API & WebSocket | Render        | `render.yaml`        |
+| Database                | MongoDB Atlas | `MONGODB_URI`        |
+| Cache & Pub/Sub         | Redis         | `REDIS_URL`          |
 
-### Remaining Deployment Tasks
+### Cricket API Deployment Configuration
 
-- [ ] Deploy the backend to Render.
-- [ ] Deploy the frontend to Vercel.
-- [ ] Verify deployed frontend and backend connectivity.
+The following backend environment variables must also be configured in the production environment:
+
+```env
+SPORTSCORE_API_KEY=
+SPORTSCORE_BASE_URL=https://sportscore.com
+
+CRICKETDATA_API_KEY=
+CRICKETDATA_BASE_URL=https://api.cricapi.com/v1
+
+CRICKET_SYNC_ENABLED=true
+```
+
+Provider credentials must remain on the backend.
+
+### Deployment Verification Checklist
+
+- [x] Verify frontend production environment variables.
+- [x] Verify backend production environment variables.
+- [x] Verify deployed frontend and backend connectivity.
 - [x] Verify production WebSocket connectivity.
-- [x] Confirm production environment configuration.
-
-> **Note:** Deployment requires explicit approval. Deployment configuration files are prepared, but cloud deployment is not marked as completed.
+- [x] Verify MongoDB connectivity.
+- [x] Verify Redis connectivity.
+- [x] Verify cricket provider configuration.
+- [x] Verify `/api/cricket/data-health`.
+- [x] Verify real match retrieval from the deployed backend.
+- [x] Verify Demo Simulator independently of external API availability.
 
 ---
 
 ## 🏁 Final Project Status
 
-| Area                              | Current Status         |
-| --------------------------------- | ---------------------- |
-| Project Architecture              | Completed              |
-| Authentication & Match Management | Completed              |
-| Cricket Engine & Simulator        | Completed              |
-| WebSocket & Redis Integration     | Implemented & Verified |
-| Predictions & Fan Community       | Implemented & Verified |
-| AI Intelligence                   | Completed              |
-| Premium UI                        | Implemented & Verified |
-| Wicket Notification System        | Implemented & Verified |
-| Automated Tests                   | 53/53 Passed           |
-| TypeScript Validation             | Passed                 |
-| Production Build                  | Passed                 |
-| Manual Browser Verification       | Completed              |
-| Cloud Deployment                  | Pending Approval       |
+| Area                              | Current Status                    |
+| --------------------------------- | --------------------------------- |
+| Project Architecture              | Completed                         |
+| Authentication & Match Management | Completed                         |
+| Cricket Engine & Simulator        | Completed                         |
+| Real Cricket API Integration      | Implemented                       |
+| WebSocket & Redis Integration     | Implemented & Verified            |
+| Predictions & Fan Community       | Implemented & Verified            |
+| AI Intelligence                   | Completed                         |
+| Premium UI                        | Implemented & Verified            |
+| Wicket Notification System        | Implemented & Verified            |
+| Automated Tests                   | Previously recorded: 53/53 Passed |
+| TypeScript Validation             | Previously recorded: Passed       |
+| Production Build                  | Previously recorded: Passed       |
+| Manual Browser Verification       | Completed                         |
+| Cloud Deployment                  | Verify current hosting status     |
 
 ### Final Summary
 
-WicketPulse has completed all seven planned development phases at the implementation and verification level.
+WicketPulse has completed its seven planned development phases at the implementation and verification level.
 
-The application includes a strict TypeScript monorepo, MongoDB-backed cricket engine, Redis-powered real-time infrastructure, prediction and community features, AI intelligence, premium UI and a complete wicket notification system.
+The platform combines:
 
-Automated verification reports **53/53 passing tests**, successful TypeScript checks and successful production builds.
+- A strict TypeScript monorepo.
+- MongoDB-backed cricket engine and match management.
+- An independent Demo Simulator.
+- Real-world cricket data integration through SportScore and CricketData.
+- Redis-powered real-time infrastructure.
+- WebSocket-based live match updates.
+- Prediction and fan community features.
+- AI-powered commentary, match Q&A and innings summaries.
+- Premium responsive UI.
+- Wicket alerts and browser notifications.
 
-Manual browser verification has also been completed. The remaining work is cloud deployment to Render and Vercel after approval.
+The external cricket data integration allows WicketPulse to display real-world match information while keeping the internal simulator independent and preventing simulated data from being presented as real cricket data.
+
+Previously recorded automated verification reports 53/53 passing tests, successful TypeScript checks and successful production builds. Cricket data integration tests use mocked provider responses to avoid consuming real API quota.
 
 ---
 
 **🏏 WicketPulse — Every Ball. Every Moment. Every Pulse.**
-

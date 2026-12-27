@@ -6,20 +6,21 @@ This document describes the REST API and WebSocket protocol used by WicketPulse,
 
 ---
 
-## 📑 Table of Contents
+## 📖 Table of Contents
 
-1. [Health Endpoints](#1-health-endpoints)
-2. [Authentication Endpoints](#2-authentication-endpoints)
-3. [Match Management Endpoints](#3-match-management-endpoints)
-4. [Cricket Engine & Live Simulator](#4-cricket-engine--live-simulator)
-5. [Predictions, Leaderboards, Chat & Profile](#5-predictions-leaderboards-chat--profile)
-6. [AI Intelligence Endpoints](#6-ai-intelligence-endpoints)
-7. [WebSocket Protocol](#7-websocket-protocol)
-8. [Additional Helper Endpoints](#8-additional-helper-endpoints)
+- [🩺 Health Endpoints](#-health-endpoints)
+- [🔐 Authentication Endpoints](#-authentication-endpoints)
+- [🏏 Match Management Endpoints](#-match-management-endpoints)
+- [🎮 Cricket Engine & Live Simulator](#-cricket-engine--live-simulator)
+- [🏆 Predictions, Leaderboards, Chat & Profile](#-predictions-leaderboards-chat--profile)
+- [🤖 AI Intelligence Endpoints](#-ai-intelligence-endpoints)
+- [🔄 WebSocket Protocol](#-websocket-protocol)
+- [🌐 Real Cricket Data Integration](#-real-cricket-data-integration)
+- [🧩 Additional Helper Endpoints](#-additional-helper-endpoints)
 
 ---
 
-## 1. Health Endpoints
+## 🩺 Health Endpoints
 
 **Implementation:** Phase 1
 
@@ -52,7 +53,7 @@ An optional diagnostic endpoint that checks MongoDB connectivity.
 
 ---
 
-## 2. Authentication Endpoints
+## 🔐 Authentication Endpoints
 
 **Implementation:** Phase 2
 
@@ -170,7 +171,7 @@ Returns `401 Unauthorized` when the token is:
 
 ---
 
-## 3. Match Management Endpoints
+## 🏏 Match Management Endpoints
 
 **Implementation:** Phase 2
 
@@ -181,6 +182,8 @@ These endpoints allow users to retrieve matches and administrators to create, up
 Returns the available matches.
 
 **Access:** Public
+
+The match list may include records synchronized from configured real cricket data providers as well as application-managed/demo matches. Provider-specific payloads are normalized by the backend before being stored and exposed through the existing match API. The response contract remains `{ "matches": [] }`; raw provider payloads are not returned directly to clients.
 
 **Optional Query Parameter:**
 
@@ -338,11 +341,13 @@ Authorization: Bearer <admin-jwt>
 
 ---
 
-## 4. Cricket Engine & Live Simulator
+## 🎮 Cricket Engine & Live Simulator
 
 **Implementation:** Phase 3
 
 These endpoints provide ball-by-ball match data and administrator controls for the demo match simulator.
+
+The demo simulator is an application-managed source of match events and operates independently of external cricket API credentials or provider availability. It remains available for development and demonstration even when real cricket data providers are not configured. A provider outage does not automatically convert a real match into a simulated match; real-data synchronization and demo simulation remain separate flows.
 
 ### `GET /api/matches/:id/balls`
 
@@ -473,7 +478,7 @@ The optional `delivery` object supports:
 
 ---
 
-## 5. Predictions, Leaderboards, Chat & Profile
+## 🏆 Predictions, Leaderboards, Chat & Profile
 
 **Implementation:** Phase 5
 
@@ -721,7 +726,7 @@ The `clientMessageId` field is optional. The mandatory request contract `{ "text
 
 ---
 
-## 6. AI Intelligence Endpoints
+## 🤖 AI Intelligence Endpoints
 
 **Implementation:** Phase 6
 
@@ -887,7 +892,7 @@ The chat moderation system combines deterministic checks with AI-based moderatio
 
 ---
 
-## 7. WebSocket Protocol
+## 🔄 WebSocket Protocol
 
 **Implementation:** Phase 4
 
@@ -1045,7 +1050,82 @@ WicketPulse uses sequence-based event recovery to prevent clients from missing m
 
 ---
 
-## 8. Additional Helper Endpoints
+## 🌐 Real Cricket Data Integration
+
+**Implementation:** Real Cricket Data Integration
+
+WicketPulse integrates external cricket data providers to retrieve real-world cricket information. Provider communication is handled by the backend; the frontend continues to consume WicketPulse's own normalized REST API and WebSocket contracts.
+
+### 8.1 Configured Providers
+
+| Provider | Role | Configuration |
+|---|---|---|
+| SportScore | Primary cricket data provider | `SPORTSCORE_API_KEY`, `SPORTSCORE_BASE_URL` |
+| CricketData / CricAPI | Secondary cricket data provider | `CRICKETDATA_API_KEY`, `CRICKETDATA_BASE_URL` |
+
+Provider credentials must remain on the backend and must never be exposed in frontend environment variables or API responses.
+
+### 8.2 Backend Integration Flow
+
+The cricket data integration service coordinates provider access and prepares external data for WicketPulse.
+
+1. The backend checks whether cricket data synchronization is enabled.
+2. The integration service accesses a configured provider according to the provider configuration and integration logic.
+3. Provider responses are processed through the adapter and normalizer.
+4. The validator checks normalized data before it is accepted by the application.
+5. The quota manager tracks provider usage and helps enforce configured request limits.
+6. Valid cricket data is synchronized into MongoDB using WicketPulse's internal match data model.
+7. The application serves normalized match information through its existing match APIs.
+
+Provider-specific response formats should not leak into the frontend contract.
+
+### 8.3 Provider Configuration
+
+The following environment variables configure the external cricket data integration:
+
+```env
+# Primary Cricket Data Provider
+SPORTSCORE_API_KEY=
+SPORTSCORE_BASE_URL=https://sportscore.com
+
+# Secondary Cricket Data Provider
+CRICKETDATA_API_KEY=
+CRICKETDATA_BASE_URL=https://api.cricapi.com/v1
+
+# Cricket Data Synchronization
+CRICKET_SYNC_ENABLED=true
+```
+
+Keep API keys private and configure them only in the backend environment. Use the actual values and variable names defined by the backend environment configuration.
+
+### 8.4 Real Data and Demo Simulator Separation
+
+WicketPulse supports two separate match-data flows:
+
+| Flow | Data Source | Purpose |
+|---|---|---|
+| Real cricket data | Configured external cricket provider(s) | Retrieve and synchronize real-world cricket match information |
+| Demo match | Internal Cricket Engine and Simulator | Generate simulated ball-by-ball events for testing and demonstration |
+
+The demo simulator does not depend on a real cricket API key. If external provider credentials are missing or a provider is unavailable, the demo match can still be operated through the simulator.
+
+This is not an automatic conversion of a real match into a simulated match. Real match data and demo simulation remain distinct so simulated events are not presented as official live data.
+
+### 8.5 API Contract
+
+External provider endpoints are consumed server-side by the cricket data integration service. They are not part of the public WicketPulse REST API contract documented in this file.
+
+Clients continue to use the existing WicketPulse endpoints, including:
+
+- `GET /api/matches`
+- `GET /api/matches/:id`
+- `GET /api/matches/:id/balls`
+
+No provider-specific endpoint, credential, or raw provider response should be exposed to the client. Any future public cricket-data route must be documented here only after its actual route, access rules, request parameters, and response schema are verified in the backend implementation.
+
+---
+
+## 🧩 Additional Helper Endpoints
 
 Helper endpoints can be added as the application evolves.
 
