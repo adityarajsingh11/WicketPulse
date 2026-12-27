@@ -26,6 +26,7 @@ import { useAuth } from '../context/AuthContext';
 
 import { isNormalizedApiError } from '../services/apiClient';
 import { fetchMatches } from '../services/matchService';
+import { formatMatchDateIST, formatMatchTimeIST } from '../utils/dateTime';
 
 const statusBadgeStyles: Record<Match['status'], string> = {
   LIVE:
@@ -442,6 +443,20 @@ export function MatchesPage() {
                         <span className="inline-flex items-center gap-1.5">
                           <MapPin className="h-3.5 w-3.5 text-slate-400" />
                           {match.venue}
+                        </span>
+                      )}
+
+                      {formatMatchDateIST(match.startTime) && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <CalendarDays className="h-3.5 w-3.5 text-slate-400" />
+                          {formatMatchDateIST(match.startTime)}
+                        </span>
+                      )}
+
+                      {formatMatchTimeIST(match.startTime) && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clock3 className="h-3.5 w-3.5 text-slate-400" />
+                          {formatMatchTimeIST(match.startTime)}
                         </span>
                       )}
                     </div>

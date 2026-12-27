@@ -17,7 +17,9 @@ import {
   MessageCircle,
   BrainCircuit,
   ClipboardList,
-  RadioTower
+  RadioTower,
+  CalendarDays,
+  Clock3
 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import type {
@@ -47,6 +49,7 @@ import {
   fetchMatchById,
   simulateMatch
 } from '../services/matchService';
+import { formatMatchDateIST, formatMatchTimeIST } from '../utils/dateTime';
 
 const WS_STATUS_STYLES: Record<
   WsConnectionStatus,
@@ -888,6 +891,26 @@ export function MatchCentrePage() {
                   <span className="inline-flex items-center gap-1.5">
                     <MapPin className="h-3.5 w-3.5" />
                     {match.venue}
+                  </span>
+                )}
+
+                {match.seriesName && (
+                  <span className="inline-flex items-center gap-1.5">
+                    {match.seriesName}
+                  </span>
+                )}
+
+                {formatMatchDateIST(match.startTime) && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <CalendarDays className="h-3.5 w-3.5" />
+                    {formatMatchDateIST(match.startTime)}
+                  </span>
+                )}
+
+                {formatMatchTimeIST(match.startTime) && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock3 className="h-3.5 w-3.5" />
+                    {formatMatchTimeIST(match.startTime)}
                   </span>
                 )}
               </div>

@@ -145,6 +145,28 @@ export class CricketDataService {
       return { match: toPublicMatch(existing), newBalls: [] };
     }
 
+    // Preserve verified venue / startTime / seriesName — never overwrite with empty/null provider values
+    let resolvedVenue = snapshot.venue?.trim() ? snapshot.venue.trim() : existing?.venue ?? '';
+    if (!resolvedVenue && snapshot.provider === 'sportscore') {
+      const teamA = snapshot.teams[0]?.name ?? '';
+      const teamB = snapshot.teams[1]?.name ?? '';
+      if (teamA && teamB) {
+        const matchedCd = await MatchModel.findOne({
+          provider: 'cricketdata',
+          format: snapshot.format,
+          venue: { $ne: '' },
+          'teams.name': { $all: [new RegExp(teamA, 'i'), new RegExp(teamB, 'i')] }
+        })
+          .select('venue')
+          .lean();
+        if (matchedCd?.venue) {
+          resolvedVenue = matchedCd.venue;
+        }
+      }
+    }
+    const resolvedStartTime = snapshot.startTime ?? existing?.startTime ?? null;
+    const resolvedSeriesName = snapshot.seriesName ?? existing?.seriesName ?? null;
+
     const savedDoc = await MatchModel.findOneAndUpdate(
       existing
         ? { _id: existing._id }
@@ -155,8 +177,8 @@ export class CricketDataService {
           format: snapshot.format,
           oversLimit: snapshot.oversLimit,
           status: snapshot.status,
-          venue: snapshot.venue,
-          startTime: snapshot.startTime,
+          venue: resolvedVenue,
+          startTime: resolvedStartTime,
           isDemo: false,
           sourceType: 'REAL_API',
           provider: snapshot.provider,
@@ -164,7 +186,7 @@ export class CricketDataService {
           lastSyncedAt: now,
           ...(snapshot.dataUpdatedAt ? { dataUpdatedAt: snapshot.dataUpdatedAt } : {}),
           sourceStatus: 'ok',
-          seriesName: snapshot.seriesName,
+          seriesName: resolvedSeriesName,
           teams: snapshot.teams,
           innings: snapshot.innings,
           currentInnings: snapshot.currentInnings,
@@ -364,7 +386,7 @@ export class CricketDataService {
         provider: 'sportscore',
         providerMatchId: fixture.providerMatchId
       })
-        .select('_id status dataUpdatedAt')
+        .select('_id status dataUpdatedAt venue startTime seriesName')
         .lean();
 
       if (
@@ -387,7 +409,11 @@ export class CricketDataService {
         continue;
       }
 
-      const startTime = fixture.startTime ? new Date(fixture.startTime) : null;
+      const startTime = fixture.startTime
+        ? new Date(fixture.startTime)
+        : existing?.startTime ?? null;
+      const resolvedVenue = fixture.venue?.trim() ? fixture.venue.trim() : existing?.venue ?? '';
+      const resolvedSeriesName = fixture.seriesName ?? existing?.seriesName ?? null;
       const now = new Date();
       const oversLimit =
         fixture.format === 'TEST'
@@ -410,7 +436,7 @@ export class CricketDataService {
             format: fixture.format,
             oversLimit,
             status: 'UPCOMING',
-            venue: fixture.venue,
+            venue: resolvedVenue,
             startTime,
             isDemo: false,
             sourceType: 'REAL_API',
@@ -419,7 +445,7 @@ export class CricketDataService {
             lastSyncedAt: now,
             ...(incomingUpdatedAt ? { dataUpdatedAt: incomingUpdatedAt } : {}),
             sourceStatus: 'ok',
-            seriesName: fixture.seriesName,
+            seriesName: resolvedSeriesName,
             teams: fixture.teams,
             coverage: {
               liveScores: true,
