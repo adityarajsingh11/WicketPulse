@@ -8,6 +8,7 @@ import { RedisPubSubService } from './services/redisPubSub.js';
 import { simulatorManager } from './services/simulatorService.js';
 import { WicketPulseWsServer } from './sockets/wsServer.js';
 import { cricketSyncScheduler } from './workers/cricketSync.scheduler.js';
+import { retentionCleanupScheduler } from './workers/retentionCleanup.scheduler.js';
 
 const app = createApp(env);
 const server = http.createServer(app);
@@ -62,6 +63,11 @@ async function start(): Promise<void> {
     console.warn('[CRICKET_SYNC] Deferred because MongoDB is not connected.');
   }
 
+  // Start once-daily completed match retention cleanup ONLY when explicitly enabled
+  if (env.retention.enabled && getDatabaseStatus().connected) {
+    retentionCleanupScheduler.start();
+  }
+
   server.listen(env.port, () => {
     console.log(`[SERVER] Listening on http://localhost:${env.port}`);
     console.log(`[SERVER] Health endpoint: http://localhost:${env.port}/api/health`);
@@ -80,6 +86,7 @@ function shutdown(signal: NodeJS.Signals): void {
   server.close(() => {
     void (async () => {
       try {
+        retentionCleanupScheduler.stop();
         cricketSyncScheduler.stop();
         commentaryWorker.stop();
         await simulatorManager.stopAll();

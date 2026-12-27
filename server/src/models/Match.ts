@@ -53,6 +53,7 @@ export interface IMatch {
   seq: number;
   version: number;
   resultText: string | null;
+  completedAt: Date | null;
   simulator: ISimulatorLease;
   createdBy: Types.ObjectId | null;
   createdAt: Date;
@@ -343,6 +344,10 @@ const matchSchema = new Schema<IMatch>(
       trim: true,
       default: null
     },
+    completedAt: {
+      type: Date,
+      default: null
+    },
     simulator: {
       type: simulatorSchema,
       default: () => ({
@@ -367,6 +372,7 @@ const matchSchema = new Schema<IMatch>(
 
 matchSchema.index({ status: 1 });
 matchSchema.index({ status: 1, startTime: -1 });
+matchSchema.index({ status: 1, completedAt: 1 });
 matchSchema.index(
   { provider: 1, providerMatchId: 1 },
   {

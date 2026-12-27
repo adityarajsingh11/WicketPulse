@@ -166,6 +166,11 @@ export class CricketDataService {
     }
     const resolvedStartTime = snapshot.startTime ?? existing?.startTime ?? null;
     const resolvedSeriesName = snapshot.seriesName ?? existing?.seriesName ?? null;
+    // Record completedAt ONCE when a match first transitions to COMPLETED (never overwritten on re-sync)
+    const resolvedCompletedAt =
+      snapshot.status === 'COMPLETED'
+        ? existing?.completedAt ?? now
+        : null;
 
     const savedDoc = await MatchModel.findOneAndUpdate(
       existing
@@ -187,6 +192,7 @@ export class CricketDataService {
           ...(snapshot.dataUpdatedAt ? { dataUpdatedAt: snapshot.dataUpdatedAt } : {}),
           sourceStatus: 'ok',
           seriesName: resolvedSeriesName,
+          completedAt: resolvedCompletedAt,
           teams: snapshot.teams,
           innings: snapshot.innings,
           currentInnings: snapshot.currentInnings,

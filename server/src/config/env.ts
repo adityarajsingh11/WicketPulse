@@ -47,6 +47,15 @@ const envSchema = z.object({
   DEMO_SIM_AUTOSTART: z
     .enum(['true', 'false'])
     .optional()
+    .default('true'),
+  MATCH_RETENTION_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .default('false'),
+  MATCH_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  MATCH_RETENTION_DRY_RUN: z
+    .enum(['true', 'false'])
+    .optional()
     .default('true')
 });
 
@@ -88,6 +97,12 @@ export interface PushConfig {
   readonly configured: boolean;
 }
 
+export interface RetentionConfig {
+  readonly enabled: boolean;
+  readonly days: number;
+  readonly dryRun: boolean;
+}
+
 export interface AppEnv {
   readonly nodeEnv: NodeEnv;
   readonly isProduction: boolean;
@@ -108,6 +123,7 @@ export interface AppEnv {
   readonly ai: AiConfig;
   readonly push: PushConfig;
   readonly cricketData: CricketDataConfig;
+  readonly retention: RetentionConfig;
   readonly integrations: IntegrationConfig;
 }
 
@@ -192,6 +208,11 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
       cricketDataApiKey: data.CRICKETDATA_API_KEY,
       cricketDataBaseUrl: data.CRICKETDATA_BASE_URL.replace(/\/+$/, ''),
       syncEnabled: data.CRICKET_SYNC_ENABLED === 'true' && data.NODE_ENV !== 'test'
+    }),
+    retention: Object.freeze({
+      enabled: data.MATCH_RETENTION_ENABLED === 'true' && data.NODE_ENV !== 'test',
+      days: data.MATCH_RETENTION_DAYS,
+      dryRun: data.MATCH_RETENTION_DRY_RUN === 'true'
     }),
     integrations: Object.freeze({
       jwtConfigured: isJwtConfigured,
