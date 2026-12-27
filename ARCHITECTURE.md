@@ -26,28 +26,28 @@ It uses React and TypeScript for the frontend, Node.js and Express for the backe
 
 ---
 
-## 🧭 Table of Contents
+## 📖 Table of Contents
 
-1. 📊 [Implementation Status](#1-implementation-status)
-2. 🏗️ [High-Level System Architecture](#2-high-level-system-architecture)
-3. 📁 [Project Structure](#3-project-structure)
-4. 💻 [Frontend Architecture](#4-frontend-architecture)
-5. ⚙️ [Backend Architecture](#5-backend-architecture)
-6. 🗄️ [Database Architecture](#6-database-architecture)
-7. 🔌 [REST API Overview](#7-rest-api-overview)
-8. 🔄 [WebSocket & Real-Time Communication](#8-websocket--real-time-communication)
-9. 🏏 [Cricket Engine & Match Simulator](#9-cricket-engine--match-simulator)
-10. 🏆 [Predictions, Leaderboards & Chat](#10-predictions-leaderboards--chat)
-11. 🤖 [AI Integration](#11-ai-integration)
-12. 🔔 [Wicket Notification System](#12-wicket-notification-system)
-13. ⚡ [Redis Caching & Pub/Sub](#13-redis-caching--pubsub)
-14. 🔐 [Authentication & Security](#14-authentication--security)
-15. 🛡️ [Error Handling & Recovery](#15-error-handling--recovery)
-16. 🚀 [Deployment & Environment Setup](#16-deployment--environment-setup)
+- [📊 Implementation Status](#-implementation-status)
+- [🏗️ High-Level System Architecture](#️-high-level-system-architecture)
+- [📁 Project Structure](#-project-structure)
+- [💻 Frontend Architecture](#-frontend-architecture)
+- [⚙️ Backend Architecture](#️-backend-architecture)
+- [🗄️ Database Architecture](#️-database-architecture)
+- [🔌 REST API Overview](#-rest-api-overview)
+- [🔄 WebSocket & Real-Time Communication](#-websocket--real-time-communication)
+- [🏏 Cricket Engine & Match Simulator](#-cricket-engine--match-simulator)
+- [🏆 Predictions, Leaderboards & Chat](#-predictions-leaderboards--chat)
+- [🤖 AI Integration](#-ai-integration)
+- [🔔 Wicket Notification System](#-wicket-notification-system)
+- [⚡ Redis Caching & Pub/Sub](#-redis-caching--pubsub)
+- [🔐 Authentication & Security](#-authentication--security)
+- [🛡️ Error Handling & Recovery](#-error-handling--recovery)
+- [🚀 Deployment & Environment Setup](#-deployment--environment-setup)
 
 ---
 
-## 1. 📊 Implementation Status
+## 📊 Implementation Status
 
 The following table shows the implementation and deployment status of WicketPulse.
 
@@ -71,7 +71,7 @@ The following table shows the implementation and deployment status of WicketPuls
 
 ---
 
-## 2. 🏗️ High-Level System Architecture
+## 🏗️ High-Level System Architecture
 
 WicketPulse follows a client-server architecture built with a TypeScript-based monorepo.
 
@@ -190,7 +190,7 @@ flowchart TB
 
 ---
 
-## 3. 📁 Project Structure
+## 📁 Project Structure
 
 WicketPulse is organized as a monorepo with separate frontend and backend applications.
 
@@ -356,7 +356,7 @@ WicketPulse/
 
 ---
 
-## 4. 💻 Frontend Architecture
+## 💻 Frontend Architecture
 
 The frontend is built using React, Vite and TypeScript.
 
@@ -411,7 +411,7 @@ The application applies the selected theme before the first page render to reduc
 
 ---
 
-## 5. ⚙️ Backend Architecture
+## ⚙️ Backend Architecture
 
 The backend uses Node.js, Express and TypeScript.
 
@@ -458,7 +458,7 @@ The startup process is managed by `server.ts`.
 
 ---
 
-## 6. 🗄️ Database Architecture
+## 🗄️ Database Architecture
 
 MongoDB Atlas is the primary source of truth for application data.
 
@@ -506,7 +506,7 @@ erDiagram
 
 ---
 
-## 7. 🔌 REST API Overview
+## 🔌 REST API Overview
 
 All REST API endpoints are available under the `/api` prefix.
 
@@ -584,7 +584,7 @@ The service is responsible for:
 
 ---
 
-## 8. 🔄 WebSocket & Real-Time Communication
+## 🔄 WebSocket & Real-Time Communication
 
 WicketPulse uses the native `ws` library for real-time communication.
 
@@ -653,7 +653,7 @@ sequenceDiagram
 
 ---
 
-## 9. 🏏 Cricket Engine & Match Simulator
+## 🏏 Cricket Engine & Match Simulator
 
 The Cricket Engine manages cricket rules, processes deliveries and updates match scores.
 
@@ -735,7 +735,7 @@ The demo simulator follows this process for every generated delivery:
 
 ---
 
-## 10. 🏆 Predictions, Leaderboards & Chat
+## 🏆 Predictions, Leaderboards & Chat
 
 ### 🎯 Predictions
 
@@ -786,7 +786,7 @@ Chat features include:
 
 ---
 
-## 11. 🤖 AI Integration
+## 🤖 AI Integration
 
 WicketPulse uses two AI providers:
 
@@ -850,7 +850,7 @@ flowchart LR
 
 ---
 
-## 12. 🔔 Wicket Notification System
+## 🔔 Wicket Notification System
 
 WicketPulse includes a notification system that alerts users when a wicket falls.
 
@@ -908,7 +908,7 @@ flowchart LR
 
 ---
 
-## 13. ⚡ Redis Caching & Pub/Sub
+## ⚡ Redis Caching & Pub/Sub
 
 Redis is optional in WicketPulse.
 
@@ -943,7 +943,7 @@ If Redis is not configured or becomes unavailable:
 
 ---
 
-## 14. 🔐 Authentication & Security
+## 🔐 Authentication & Security
 
 WicketPulse uses JWT authentication and role-based access control.
 
@@ -994,7 +994,7 @@ Never expose backend credentials in frontend code or commit them to GitHub.
 
 ---
 
-## 15. 🛡️ Error Handling & Recovery
+## 🛡️ Error Handling & Recovery
 
 WicketPulse uses centralized error handling to manage API and application errors.
 
@@ -1026,7 +1026,7 @@ WicketPulse uses centralized error handling to manage API and application errors
 
 ---
 
-## 16. 🚀 Deployment & Environment Setup
+## 🚀 Deployment & Environment Setup
 
 WicketPulse is deployed using Vercel for the frontend and Render for the backend.
 
