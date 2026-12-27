@@ -26,24 +26,24 @@ It uses React and TypeScript for the frontend, Node.js and Express for the backe
 
 ---
 
-## 🧭 Table of Contents
+## 📖 Table of Contents
 
-1. [📊 Implementation Status](#implementation-status)
-2. [🏗️ High-Level System Architecture](#high-level-system-architecture)
-3. [📁 Project Structure](#project-structure)
-4. [💻 Frontend Architecture](#frontend-architecture)
-5. [⚙️ Backend Architecture](#backend-architecture)
-6. [🗄️ Database Architecture](#database-architecture)
-7. [🔌 REST API Overview](#rest-api-overview)
-8. [🔄 WebSocket & Real-Time Communication](#websocket-real-time-communication)
-9. [🏏 Cricket Engine & Match Simulator](#cricket-engine-match-simulator)
-10. [🏆 Predictions, Leaderboards & Chat](#predictions-leaderboards-chat)
-11. [🤖 AI Integration](#ai-integration)
-12. [🔔 Wicket Notification System](#wicket-notification-system)
-13. [⚡ Redis Caching & Pub/Sub](#redis-caching-pubsub)
-14. [🔐 Authentication & Security](#authentication-security)
-15. [🛡️ Error Handling & Recovery](#error-handling-recovery)
-16. [🚀 Deployment & Environment Setup](#deployment-environment-setup)
+- [📊 Implementation Status](#-implementation-status)
+- [🏗️ High-Level System Architecture](#️-high-level-system-architecture)
+- [📁 Project Structure](#-project-structure)
+- [💻 Frontend Architecture](#-frontend-architecture)
+- [⚙️ Backend Architecture](#️-backend-architecture)
+- [🗄️ Database Architecture](#️-database-architecture)
+- [🔌 REST API Overview](#-rest-api-overview)
+- [🔄 WebSocket & Real-Time Communication](#-websocket--real-time-communication)
+- [🏏 Cricket Engine & Match Simulator](#-cricket-engine--match-simulator)
+- [🏆 Predictions, Leaderboards & Chat](#-predictions-leaderboards--chat)
+- [🤖 AI Integration](#-ai-integration)
+- [🔔 Wicket Notification System](#-wicket-notification-system)
+- [⚡ Redis Caching & Pub/Sub](#-redis-caching--pubsub)
+- [🔐 Authentication & Security](#-authentication--security)
+- [🛡️ Error Handling & Recovery](#-error-handling--recovery)
+- [🚀 Deployment & Environment Setup](#-deployment--environment-setup)
 
 ---
 
